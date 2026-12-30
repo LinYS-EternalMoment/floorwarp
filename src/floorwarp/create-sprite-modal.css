@@ -1,0 +1,318 @@
+.backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 720;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(3px);
+    font-family: "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text-primary, #575e75);
+}
+
+.dialog {
+    width: 620px;
+    max-width: calc(100vw - 48px);
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    background: var(--ui-modal-background, #ffffff);
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    border-radius: 16px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+    padding: 24px 26px 22px;
+    box-sizing: border-box;
+    color: var(--text-primary, #575e75);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+}
+
+.title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-primary, #575e75);
+}
+
+.brandBadge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--looks-secondary, #855cd6);
+    color: #ffffff;
+    letter-spacing: 0.6px;
+}
+
+.closeButton {
+    background: var(--ui-secondary, #f2f6fc);
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    color: var(--text-primary, #575e75);
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 16px;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.closeButton:hover {
+    background: var(--ui-tertiary, #e4ebf5);
+}
+
+.subtitle {
+    font-size: 13px;
+    color: color-mix(in srgb, var(--text-primary, #575e75) 62%, transparent);
+    margin: 0 0 20px;
+    line-height: 1.6;
+}
+
+.typeGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.typeCard {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 20px 20px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    background: var(--ui-modal-background, #ffffff);
+    color: var(--text-primary, #575e75);
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.typeCard:hover {
+    transform: translateY(-2px);
+    border-color: rgba(76, 151, 255, 0.7);
+    box-shadow: 0 10px 24px rgba(76, 151, 255, 0.2);
+}
+
+.typeCard3d {
+    background: color-mix(in srgb, var(--looks-secondary, #855cd6) 8%, var(--ui-modal-background, #ffffff));
+}
+
+.typeCard3d:hover {
+    border-color: rgba(133, 92, 214, 0.7);
+    box-shadow: 0 10px 24px rgba(133, 92, 214, 0.22);
+}
+
+.typeIcon {
+    width: 56px;
+    height: 56px;
+    display: block;
+}
+
+.typeName {
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.typeDesc {
+    font-size: 12px;
+    color: color-mix(in srgb, var(--text-primary, #575e75) 62%, transparent);
+    line-height: 1.55;
+}
+
+.typeTag {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--ui-tertiary, #e4ebf5);
+    color: var(--text-primary, #575e75);
+}
+
+.stepTitle {
+    font-size: 15px;
+    font-weight: 800;
+    margin: 0 0 12px;
+}
+
+.backLink {
+    background: none;
+    border: none;
+    color: var(--looks-secondary, #855cd6);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+    margin-bottom: 14px;
+}
+
+.backLink:hover {
+    text-decoration: underline;
+}
+
+.fieldLabel {
+    display: block;
+    font-size: 12px;
+    color: color-mix(in srgb, var(--text-primary, #575e75) 62%, transparent);
+    margin-bottom: 6px;
+}
+
+.nameInput {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    background: var(--ui-modal-background, #ffffff);
+    color: var(--text-primary, #575e75);
+    font-size: 14px;
+    outline: none;
+    margin-bottom: 18px;
+}
+
+.nameInput:focus {
+    border-color: var(--looks-secondary, #855cd6);
+    box-shadow: 0 0 0 3px rgba(133, 92, 214, 0.2);
+}
+
+.shapeGrid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.shapeCard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 6px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    background: var(--ui-modal-background, #ffffff);
+    color: var(--text-primary, #575e75);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.shapeCard:hover {
+    border-color: rgba(133, 92, 214, 0.55);
+    background: var(--ui-secondary, #f2f6fc);
+}
+
+.shapeCardSelected {
+    border-color: var(--looks-secondary, #855cd6);
+    background: rgba(133, 92, 214, 0.1);
+    box-shadow: 0 0 0 2px rgba(133, 92, 214, 0.22);
+    color: var(--text-primary, #575e75);
+}
+
+.shapeIcon {
+    width: 40px;
+    height: 40px;
+    display: block;
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.primaryButton {
+    padding: 10px 20px;
+    border-radius: 10px;
+    border: none;
+    background: var(--looks-secondary, #855cd6);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.primaryButton:hover {
+    background: var(--looks-secondary-dark, #714eb6);
+}
+
+.primaryButton:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.secondaryButton {
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    background: var(--ui-modal-background, #ffffff);
+    color: var(--text-primary, #575e75);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.secondaryButton:hover {
+    background: var(--ui-secondary, #f2f6fc);
+}
+
+.twoDGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.optionButton {
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid var(--ui-black-transparent, rgba(0, 0, 0, 0.15));
+    background: var(--ui-modal-background, #ffffff);
+    color: var(--text-primary, #575e75);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.optionButton:hover {
+    border-color: rgba(76, 151, 255, 0.65);
+    background: var(--ui-secondary, #f2f6fc);
+}
+
+.optionHint {
+    font-size: 11px;
+    font-weight: 400;
+    color: color-mix(in srgb, var(--text-primary, #575e75) 55%, transparent);
+}
+
+.hiddenInput {
+    display: none;
+}
+
+.tipBanner {
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--looks-secondary-dark, #714eb6);
+    background: rgba(133, 92, 214, 0.1);
+    border: 1px solid rgba(133, 92, 214, 0.28);
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 16px;
+}

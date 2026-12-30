@@ -1,0 +1,26 @@
+# Mac OS
+.DS_Store
+
+# NPM
+/node_modules
+npm-*
+
+# Testing
+/.nyc_output
+/coverage
+
+# Build
+/build
+/dist
+/vendor
+*.bak
+/dist-build.log
+/webpack-build.log
+/.opt-in
+
+# Generated translation files
+/translations
+/locale
+
+# for act
+.secrets
