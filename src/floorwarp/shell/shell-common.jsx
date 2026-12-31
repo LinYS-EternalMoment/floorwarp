@@ -1673,6 +1673,16 @@ export class Inspector extends React.Component {
                     />
                 </PropRow>
                 <div className={styles.propSubTitle}>外观</div>
+                <PropRow label="可见">
+                    <input
+                        checked={api.getVisible3D(target)}
+                        type="checkbox"
+                        onChange={e => {
+                            api.setVisible3D(vm, target, e.target.checked);
+                            this.refresh();
+                        }}
+                    />
+                </PropRow>
                 <PropRow label="缩放 %">
                     <NumField
                         value={state.scale3d}

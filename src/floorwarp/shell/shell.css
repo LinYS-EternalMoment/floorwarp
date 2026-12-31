@@ -673,6 +673,7 @@
     gap: 6px;
     font-size: 12px;
     color: var(--fw-text);
+    min-width: 0;
 }
 
 .inspectorHeader {
@@ -708,6 +709,7 @@
     align-items: center;
     gap: 6px;
     min-height: 26px;
+    min-width: 0;
 }
 
 .propLabel {
@@ -2516,7 +2518,8 @@ select.propInput {
 .inspectorScroll {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .stageTabView {
