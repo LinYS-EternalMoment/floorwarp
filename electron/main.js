@@ -109,7 +109,8 @@ const startStaticServer = () => new Promise((resolve, reject) => {
             }
             const ext = path.extname(filePath).toLowerCase();
             // 带内容哈希的脚本可以长期缓存，避免每次启动都重新校验与解析
-            const hashed = urlPath.startsWith('/js/pentapod/');
+            const hashed = /[.-][0-9a-f]{6,}\.[A-Za-z0-9]+$/.test(urlPath) ||
+                urlPath.startsWith('/js/pentapod/');
             res.writeHead(200, {
                 'Content-Type': MIME[ext] || 'application/octet-stream',
                 'Content-Length': stat.size,
@@ -173,8 +174,11 @@ const readSettings = () => {
 const writeSettings = patch => {
     const next = Object.assign({}, readSettings(), patch);
     try {
-        fs.mkdirSync(path.dirname(settingsPath()), {recursive: true});
-        fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2));
+        const target = settingsPath();
+        fs.mkdirSync(path.dirname(target), {recursive: true});
+        const tmp = `${target}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
+        fs.renameSync(tmp, target);
     } catch (e) {
         // ignore
     }
@@ -414,7 +418,7 @@ const ensureRepo = async repo => {
     if (!fs.existsSync(path.join(repo, '.gitattributes'))) {
         fs.writeFileSync(path.join(repo, '.gitattributes'), '*.sb3 binary\n');
     }
-    await execGit(['add', '-A'], repo);
+    await execGit(['add', '--', 'README.md', '.gitattributes'], repo);
     const status = await execGit(['status', '--porcelain'], repo);
     if (status.stdout.trim()) {
         await execGit(['commit', '-m', '初始化 FloorWarp 项目版本仓库'], repo);
@@ -469,7 +473,13 @@ const registerGitHandlers = () => {
         } catch (e) {
             return {ok: false, message: `写入项目文件失败：${e.message}`};
         }
-        await execGit(['add', '-A'], repo);
+        // 只提交 FloorWarp 自己的两个文件，避免把用户目录里的其他改动一起带上
+        if (fs.existsSync(path.join(repo, 'project.sb3'))) {
+            await execGit(['add', '--', 'project.sb3'], repo);
+        }
+        if (fs.existsSync(path.join(repo, 'project.json'))) {
+            await execGit(['add', '--', 'project.json'], repo);
+        }
         const status = await execGit(['status', '--porcelain'], repo);
         if (!status.stdout.trim()) {
             return {ok: true, skipped: true, message: '没有新的改动，不需要提交', state: await readGitState()};
@@ -485,7 +495,9 @@ const registerGitHandlers = () => {
     ipcMain.handle('fw:git:restore', async (event, sha) => {
         const repo = getRepo();
         if (!isRepo(repo) || !sha) return {ok: false, message: '版本仓库不可用'};
-        const sb3 = await execGit(['show', `${sha}:project.sb3`], repo, {buffer: true});
+        const id = String(sha).trim();
+        if (!/^[0-9a-f]{4,40}$/i.test(id)) return {ok: false, message: '版本号不合法'};
+        const sb3 = await execGit(['show', `${id}:project.sb3`], repo, {buffer: true});
         if (!sb3.ok) {
             return {ok: false, message: sb3.message || '这个版本里没有 project.sb3'};
         }
@@ -501,6 +513,9 @@ const registerGitHandlers = () => {
     ipcMain.handle('fw:git:checkout', async (event, branch) => {
         const repo = getRepo();
         if (!isRepo(repo) || !branch) return {ok: false, message: '版本仓库不可用'};
+        if (!/^[A-Za-z0-9_][A-Za-z0-9._/-]{0,80}$/.test(String(branch))) {
+            return {ok: false, message: '分支名不合法'};
+        }
         const res = await execGit(['checkout', branch], repo);
         if (!res.ok) return {ok: false, message: res.message};
         return {ok: true, state: await readGitState()};
@@ -510,6 +525,9 @@ const registerGitHandlers = () => {
         const repo = getRepo();
         const branch = String(name || '').trim();
         if (!isRepo(repo) || !branch) return {ok: false, message: '请先初始化仓库并填写分支名'};
+        if (!/^[A-Za-z0-9_][A-Za-z0-9._/-]{0,80}$/.test(branch)) {
+            return {ok: false, message: '分支名只能用字母、数字、下划线、点、横线、斜线'};
+        }
         const exists = await execGit(['branch', '--list', branch], repo);
         if (exists.stdout.trim()) return {ok: false, message: `分支 ${branch} 已经存在`};
         const res = await execGit(['checkout', '-b', branch], repo);
@@ -705,7 +723,14 @@ const createWindow = async () => {
     });
 
     mainWindow.webContents.on('will-navigate', (event, url) => {
-        if (!url.startsWith(`http://127.0.0.1:${port}`)) {
+        // 只允许本地静态服务器，前缀匹配会被 http://127.0.0.1:port@evil.com 绕过
+        let origin = '';
+        try {
+            origin = new URL(url).origin;
+        } catch (e) {
+            origin = '';
+        }
+        if (origin !== `http://127.0.0.1:${port}`) {
             event.preventDefault();
             if (/^https?:/i.test(url)) shell.openExternal(url);
         }

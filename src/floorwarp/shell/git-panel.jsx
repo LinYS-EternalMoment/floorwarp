@@ -390,7 +390,7 @@ const GitPanel = ({vm}) => {
                     </div>
                 </aside>
                 <div className={styles.gitHistory}>
-                    <div className={styles.gitSectionTitle}>历史版本（{state.commits.length}）</div>
+                    <div className={styles.gitSectionTitle}>历史版本（显示最近 {state.commits.length} 条）</div>
                     <div className={styles.gitHistoryScroll}>
                         {state.commits.length === 0 ? (
                             <div className={styles.gitEmpty}>还没有提交记录</div>
