@@ -96,6 +96,51 @@ export const getRuntimeOverrides = vm => {
     return vm.fwWorldRuntime;
 };
 
+// 物理固定步长：与渲染帧率解耦，掉帧或高刷屏下结果一致
+export const FIXED_PHYSICS_STEP = 1 / 60;
+export const MAX_PHYSICS_STEPS_PER_FRAME = 8;
+
+// 运行时监视器读数（Godot Monitors 的最小版本）：渲染/物理/场景计数
+export const readMonitorStats = vm => {
+    const overrides = getRuntimeOverrides(vm);
+    const runtime = vm && vm.runtime ? vm.runtime : {};
+    const targets = Array.isArray(runtime.targets) ? runtime.targets : [];
+    let objects3D = 0;
+    let physicsBodies = 0;
+    let sprites = 0;
+    let clones = 0;
+    for (const target of targets) {
+        if (!target) continue;
+        if (target.isOriginal === false) clones++;
+        if (!target.sprite || target.isStage) continue;
+        sprites++;
+        if (!is3DTarget(target)) continue;
+        objects3D++;
+        const state = target.fwState;
+        if (state && (state.solid || state.physics)) physicsBodies++;
+    }
+    return {
+        fps: toNumber(overrides.fps, 0),
+        frameMs: toNumber(overrides.deltaTime, 0) * 1000,
+        physicsMs: toNumber(overrides.physicsMs, 0),
+        physicsSteps: toNumber(overrides.physicsSteps, 0),
+        renderMs: toNumber(overrides.renderMs, 0),
+        drawCalls: toNumber(overrides.drawCalls, 0),
+        triangles: toNumber(overrides.triangles, 0),
+        geometries: toNumber(overrides.geometries, 0),
+        textures: toNumber(overrides.textures, 0),
+        lights: toNumber(overrides.lights, 0),
+        particles: Array.isArray(vm.fwParticles) ? vm.fwParticles.length : 0,
+        objects3D,
+        physicsBodies,
+        sprites,
+        clones,
+        threads: Array.isArray(runtime.threads) ? runtime.threads.length : 0,
+        running: Boolean(runtime.threads && runtime.threads.length > 0),
+        fixedStepMs: FIXED_PHYSICS_STEP * 1000
+    };
+};
+
 export const getEffectiveWorld = vm => {
     const base = getWorld(vm);
     const overrides = getRuntimeOverrides(vm);
@@ -180,6 +225,7 @@ export const getState = target => {
             materialMode: 'standard',
             label3d: null,
             opacity: 100,
+            texture: null,
             visible3d: true
         };
     }
@@ -198,6 +244,7 @@ export const resetRuntime = vm => {
     targets.forEach(target => {
         if (is3DTarget(target)) {
             target.fwTween = null;
+            target.fwAnim = null;
             resetTargetRuntime(target);
         }
     });
@@ -1158,19 +1205,19 @@ export const api = {
     },
 
     /* ---- 补间动画 ---- */
-    tweenPositionTo (vm, target, x, y, z, seconds) {
+    tweenPositionTo (vm, target, x, y, z, seconds, easing, loopMode) {
         if (!is3DTarget(target)) return;
-        startTween(target, {x: toNumber(x), y: toNumber(y), z: toNumber(z)}, seconds);
+        startTween(target, {x: toNumber(x), y: toNumber(y), z: toNumber(z)}, seconds, easing, loopMode);
         notify(vm);
     },
-    tweenScaleTo (vm, target, scale, seconds) {
+    tweenScaleTo (vm, target, scale, seconds, easing, loopMode) {
         if (!is3DTarget(target)) return;
-        startTween(target, {scale: clamp(toNumber(scale, 100), 1, 2000)}, seconds);
+        startTween(target, {scale: clamp(toNumber(scale, 100), 1, 2000)}, seconds, easing, loopMode);
         notify(vm);
     },
-    tweenRotationTo (vm, target, rx, ry, rz, seconds) {
+    tweenRotationTo (vm, target, rx, ry, rz, seconds, easing, loopMode) {
         if (!is3DTarget(target)) return;
-        startTween(target, {rx: toNumber(rx), ry: toNumber(ry), rz: toNumber(rz)}, seconds);
+        startTween(target, {rx: toNumber(rx), ry: toNumber(ry), rz: toNumber(rz)}, seconds, easing, loopMode);
         notify(vm);
     },
     stopTween (vm, target) {
@@ -1179,6 +1226,32 @@ export const api = {
     },
     isTweening (target) {
         return Boolean(target && target.fwTween);
+    },
+    getTweenEasing (target) {
+        return (target && target.fwTween && target.fwTween.easing) || '';
+    },
+    getTweenLoop (target) {
+        return (target && target.fwTween && target.fwTween.loopMode) || '';
+    },
+
+    /* ---- 关键帧动画时间轴 ---- */
+    playAnimation (vm, target, name) {
+        if (!is3DTarget(target)) return false;
+        return playAnimationClip(vm, target, name);
+    },
+    stopAnimation (vm, target) {
+        if (!target) return;
+        target.fwAnim = null;
+        notify(vm);
+    },
+    isAnimating (target) {
+        return Boolean(target && target.fwAnim);
+    },
+    getAnimationTime (target) {
+        return target && target.fwAnim ? toNumber(target.fwAnim.time, 0) : 0;
+    },
+    getAnimationName (target) {
+        return (target && target.fwAnim && target.fwAnim.clipName) || '';
     },
 
     /* ---- 射线 / 落地检测 ---- */
@@ -1197,6 +1270,37 @@ export const api = {
         const dy = other.y / UNIT_PIXELS - target.y / UNIT_PIXELS;
         const dz = (state ? state.z : 0) - getState(target).z;
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    },
+    raycast3D (vm, target, dx, dy, dz, maxDist) {
+        const hit = raycastFromTarget(
+            vm,
+            target,
+            toNumber(dx, 1),
+            toNumber(dy, 0),
+            toNumber(dz, 0),
+            toNumber(maxDist, 100)
+        );
+        return hit ? Math.round(hit.distance * 1000) / 1000 : -1;
+    },
+    raycastName3D (vm, target, dx, dy, dz, maxDist) {
+        const hit = raycastFromTarget(
+            vm,
+            target,
+            toNumber(dx, 1),
+            toNumber(dy, 0),
+            toNumber(dz, 0),
+            toNumber(maxDist, 100)
+        );
+        if (!hit || !hit.target) return '';
+        return typeof hit.target.getName === 'function' ?
+            hit.target.getName() :
+            ((hit.target.sprite && hit.target.sprite.name) || '');
+    },
+    isOverlapping3D (vm, target, name) {
+        if (!is3DTarget(target)) return false;
+        const other = findSpriteTarget(vm, target, name);
+        if (!other || other === target || !is3DTarget(other)) return false;
+        return targetsOverlap(target, other);
     },
 
     /* ---- 粒子爆发 ---- */
@@ -1231,6 +1335,23 @@ export const api = {
     stopParticles (vm) {
         if (Array.isArray(vm.fwParticles)) vm.fwParticles.length = 0;
         notify(vm);
+    },
+
+    /* ---- 材质贴图 ---- */
+    setTexture (vm, target, url) {
+        if (!is3DTarget(target)) return;
+        const text = url == null ? '' : String(url).trim();
+        getState(target).texture = text || null;
+        notify(vm);
+    },
+    clearTexture (vm, target) {
+        if (!is3DTarget(target)) return;
+        getState(target).texture = null;
+        notify(vm);
+    },
+    getTexture (target) {
+        if (!is3DTarget(target)) return '';
+        return getState(target).texture || '';
     },
 
     /* ---- 材质模式 ---- */
@@ -1271,6 +1392,9 @@ export const api = {
     },
     getPixelRatio (vm) {
         return clamp(toNumber(getEffectiveWorld(vm).pixelRatioLimit, 2), 0.5, 3);
+    },
+    getMonitorStats (vm) {
+        return readMonitorStats(vm);
     }
 };
 
@@ -1283,7 +1407,7 @@ const TARGET_GETTERS = [
     'getMetalness', 'getPartCount',
     'getFacingAxis', 'isFalling', 'getGroundHeight', 'getAirDrag', 'getMass',
     'getVisible3D', 'getEmissive', 'getWireframe', 'getFlatShading',
-    'getLabel3D', 'getMaterialMode', 'isTweening'
+    'getLabel3D', 'getMaterialMode', 'isTweening', 'isAnimating', 'getAnimationTime', 'getAnimationName'
 ];
 TARGET_GETTERS.forEach(name => {
     const getter = api[name];
@@ -1311,6 +1435,93 @@ const findSpriteTarget = (vm, target, name) => {
 };
 
 const getBounds = target => target._fwBounds || {hx: 1, hy: 1, hz: 1, halfY: 1};
+
+/** 3D 角色在世界坐标里的近似 AABB：center 为几何中心，half 为半尺寸（世界单位） */
+export const getWorldBounds = target => {
+    if (!is3DTarget(target)) return null;
+    const state = getState(target);
+    const bounds = getBounds(target);
+    const halfY = Math.max(0.05, toNumber(bounds.halfY, toNumber(bounds.hy, 1)));
+    const support = toNumber(bounds.hy, halfY);
+    return {
+        center: {
+            x: target.x / UNIT_PIXELS,
+            y: target.y / UNIT_PIXELS + (halfY - support),
+            z: toNumber(state.z, 0)
+        },
+        half: {
+            x: Math.max(0.05, toNumber(bounds.hx, 1)),
+            y: halfY,
+            z: Math.max(0.05, toNumber(bounds.hz, 1))
+        }
+    };
+};
+
+/** 射线与 AABB 的 slab 求交，返回最近交点距离 t（0 起算）或 null 表示不相交 */
+export const raycastAabb = (origin, dir, center, half) => {
+    let tMin = 0;
+    let tMax = Infinity;
+    const axes = ['x', 'y', 'z'];
+    for (let i = 0; i < axes.length; i++) {
+        const axis = axes[i];
+        const o = origin[axis] - center[axis];
+        const d = dir[axis];
+        const h = half[axis];
+        if (Math.abs(d) < 1e-9) {
+            if (Math.abs(o) > h) return null;
+            continue;
+        }
+        let t1 = (-h - o) / d;
+        let t2 = (h - o) / d;
+        if (t1 > t2) {
+            const swap = t1;
+            t1 = t2;
+            t2 = swap;
+        }
+        if (t1 > tMin) tMin = t1;
+        if (t2 < tMax) tMax = t2;
+        if (tMin > tMax) return null;
+    }
+    return tMin;
+};
+
+const isValidRayDirection = (dx, dy, dz) => (
+    Number.isFinite(dx) && Number.isFinite(dy) && Number.isFinite(dz) &&
+    (dx * dx + dy * dy + dz * dz) > 1e-18
+);
+
+/** 从 target 的几何中心沿方向 (dx,dy,dz) 发射射线，返回命中的最近 3D 角色（自身除外） */
+export const raycastFromTarget = (vm, target, dx, dy, dz, maxDist) => {
+    if (!is3DTarget(target) || !isValidRayDirection(dx, dy, dz)) return null;
+    const max = Math.max(0, toNumber(maxDist, 100));
+    if (max <= 0) return null;
+    const length = Math.sqrt((dx * dx) + (dy * dy) + (dz * dz));
+    const dir = {x: dx / length, y: dy / length, z: dz / length};
+    const origin = getWorldBounds(target).center;
+    const targets = (vm && vm.runtime && vm.runtime.targets) || [];
+    let best = null;
+    for (let i = 0; i < targets.length; i++) {
+        const other = targets[i];
+        if (!other || other === target || other.isStage || !other.visible || !is3DTarget(other)) continue;
+        const box = getWorldBounds(other);
+        if (!box) continue;
+        const t = raycastAabb(origin, dir, box.center, box.half);
+        if (t !== null && t <= max && (!best || t < best.distance)) {
+            best = {target: other, distance: t};
+        }
+    }
+    return best;
+};
+
+/** 两个 3D 角色的 AABB 是否重叠 */
+export const targetsOverlap = (a, b) => {
+    const boxA = getWorldBounds(a);
+    const boxB = getWorldBounds(b);
+    if (!boxA || !boxB) return false;
+    return Math.abs(boxA.center.x - boxB.center.x) < boxA.half.x + boxB.half.x &&
+        Math.abs(boxA.center.y - boxB.center.y) < boxA.half.y + boxB.half.y &&
+        Math.abs(boxA.center.z - boxB.center.z) < boxA.half.z + boxB.half.z;
+};
 
 const DEFAULT_BOUNDS = {hx: 1, hy: 1, hz: 1, halfY: 1};
 
@@ -1391,9 +1602,63 @@ export const stepPhysics = (vm, dt, boundsProvider) => {
 
 const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
 
-const startTween = (target, fields, duration) => {
+// 缓动曲线表：名字与 floorwarp3d 积木下拉菜单的取值一一对应
+export const TWEEN_EASINGS = {
+    linear: t => t,
+    easeInQuad: t => t * t,
+    easeOutQuad: t => 1 - (1 - t) * (1 - t),
+    easeInOutQuad: t => (t < 0.5 ? 2 * t * t : 1 - (Math.pow(-2 * t + 2, 2) / 2)),
+    easeInCubic: t => t * t * t,
+    easeOutCubic,
+    easeInOutCubic: t => (t < 0.5 ? 4 * t * t * t : 1 - (Math.pow(-2 * t + 2, 3) / 2)),
+    easeInQuart: t => t * t * t * t,
+    easeOutQuart: t => 1 - Math.pow(1 - t, 4),
+    easeInOutSine: t => -(Math.cos(Math.PI * t) - 1) / 2,
+    easeOutBack: t => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + (c3 * Math.pow(t - 1, 3)) + (c1 * Math.pow(t - 1, 2));
+    },
+    easeOutBounce: t => {
+        const n1 = 7.5625;
+        const d1 = 2.75;
+        if (t < 1 / d1) return n1 * t * t;
+        if (t < 2 / d1) {
+            const u = t - (1.5 / d1);
+            return (n1 * u * u) + 0.75;
+        }
+        if (t < 2.5 / d1) {
+            const u = t - (2.25 / d1);
+            return (n1 * u * u) + 0.9375;
+        }
+        const u = t - (2.625 / d1);
+        return (n1 * u * u) + 0.984375;
+    },
+    easeOutElastic: t => {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const c4 = (2 * Math.PI) / 3;
+        return Math.pow(2, -10 * t) * Math.sin(((t * 10) - 0.75) * c4) + 1;
+    }
+};
+
+export const TWEEN_LOOP_MODES = ['none', 'loop', 'pingpong'];
+
+export const resolveTweenEasing = name => {
+    const key = name == null ? '' : String(name);
+    if (key === 'default' || key === '') return 'easeOutCubic';
+    return Object.prototype.hasOwnProperty.call(TWEEN_EASINGS, key) ? key : 'easeOutCubic';
+};
+
+export const resolveTweenLoop = name => {
+    const key = name == null ? '' : String(name).toLowerCase();
+    return TWEEN_LOOP_MODES.indexOf(key) === -1 ? 'none' : key;
+};
+
+const startTween = (target, fields, duration, easing, loopMode) => {
     const state = getState(target);
     if (!state) return;
+    const easingName = resolveTweenEasing(easing);
     target.fwTween = {
         fields,
         from: {
@@ -1405,6 +1670,9 @@ const startTween = (target, fields, duration) => {
             rz: state.rz,
             scale: state.scale3d
         },
+        easing: easingName,
+        easingFn: TWEEN_EASINGS[easingName],
+        loopMode: resolveTweenLoop(loopMode),
         elapsed: 0,
         duration: Math.max(0.01, toNumber(duration, 0.6))
     };
@@ -1422,8 +1690,18 @@ export const stepTweens = (vm, dt) => {
             continue;
         }
         tween.elapsed += dt;
-        const raw = Math.min(1, tween.elapsed / tween.duration);
-        const k = easeOutCubic(raw);
+        const total = tween.elapsed / tween.duration;
+        const looping = tween.loopMode === 'loop' || tween.loopMode === 'pingpong';
+        let progress;
+        if (looping) {
+            const cycle = Math.floor(total);
+            progress = total - cycle;
+            if (tween.loopMode === 'pingpong' && cycle % 2 === 1) progress = 1 - progress;
+        } else {
+            progress = Math.min(1, total);
+        }
+        const ease = tween.easingFn || easeOutCubic;
+        const k = ease(progress);
         const {from, fields} = tween;
         if (fields.x != null || fields.y != null || fields.z != null) {
             const x = from.x + ((fields.x == null ? from.x : fields.x) - from.x) * k;
@@ -1438,7 +1716,298 @@ export const stepTweens = (vm, dt) => {
         if (fields.rx != null) state.rx = from.rx + (fields.rx - from.rx) * k;
         if (fields.ry != null) state.ry = from.ry + (fields.ry - from.ry) * k;
         if (fields.rz != null) state.rz = from.rz + (fields.rz - from.rz) * k;
-        if (raw >= 1) target.fwTween = null;
+        if (!looping && total >= 1) target.fwTween = null;
+    }
+};
+
+/* ---- 关键帧动画时间轴 ---- */
+
+// 可被关键帧驱动的属性；键名与 capturePose 的字段一一对应
+export const ANIMATION_PROPERTIES = ['x', 'y', 'z', 'rx', 'ry', 'rz', 'scale'];
+export const ANIMATION_PROPERTY_LABELS = {
+    x: '位置 X',
+    y: '位置 Y',
+    z: '位置 Z',
+    rx: '旋转 X',
+    ry: '旋转 Y',
+    rz: '旋转 Z',
+    scale: '缩放 %'
+};
+export const DEFAULT_ANIMATION_DURATION = 2;
+const ANIMATION_MIN_DURATION = 0.1;
+const ANIMATION_MAX_DURATION = 600;
+
+export const normalizeAnimationClip = (clip, index = 0) => {
+    const source = clip && typeof clip === 'object' ? clip : {};
+    const duration = clamp(
+        toNumber(source.duration, DEFAULT_ANIMATION_DURATION),
+        ANIMATION_MIN_DURATION,
+        ANIMATION_MAX_DURATION
+    );
+    const rawTracks = source.tracks && typeof source.tracks === 'object' ? source.tracks : {};
+    const tracks = {};
+    ANIMATION_PROPERTIES.forEach(prop => {
+        const rawKeys = Array.isArray(rawTracks[prop]) ? rawTracks[prop] : [];
+        const keys = rawKeys
+            .filter(key => key && Number.isFinite(Number(key.t)) && Number.isFinite(Number(key.v)))
+            .map(key => ({
+                t: clamp(Number(key.t), 0, duration),
+                v: Number(key.v),
+                easing: Object.prototype.hasOwnProperty.call(TWEEN_EASINGS, key.easing) ? key.easing : 'linear'
+            }))
+            .sort((a, b) => a.t - b.t);
+        // 同一时间只保留最后一个关键帧
+        const unique = [];
+        keys.forEach(key => {
+            if (unique.length && Math.abs(unique[unique.length - 1].t - key.t) < 0.001) {
+                unique[unique.length - 1] = key;
+            } else {
+                unique.push(key);
+            }
+        });
+        if (unique.length) tracks[prop] = unique;
+    });
+    return {
+        id: String(source.id || `anim_${index + 1}`),
+        name: String(source.name || `动画 ${index + 1}`).slice(0, 40),
+        duration,
+        loop: source.loop !== false,
+        tracks
+    };
+};
+
+export const getAnimations = target => {
+    const data = get3DData(target);
+    if (!data || !Array.isArray(data.animations)) return [];
+    return data.animations.map((clip, index) => normalizeAnimationClip(clip, index));
+};
+
+const ensureAnimationList = target => {
+    const data = get3DData(target);
+    if (!data) return null;
+    if (!Array.isArray(data.animations)) data.animations = [];
+    return data.animations;
+};
+
+export const findAnimationClip = (target, clipId) => {
+    const list = getAnimations(target);
+    return list.find(clip => clip.id === clipId) || null;
+};
+
+export const createAnimationClip = (target, name) => {
+    const list = ensureAnimationList(target);
+    if (!list) return null;
+    const used = new Set(list.map(clip => clip && clip.name));
+    let label = name ? String(name).slice(0, 40) : '';
+    if (!label) {
+        let n = list.length + 1;
+        while (used.has(`动画 ${n}`)) n++;
+        label = `动画 ${n}`;
+    }
+    const clip = normalizeAnimationClip({
+        id: uid('anim'),
+        name: label,
+        duration: DEFAULT_ANIMATION_DURATION,
+        loop: true,
+        tracks: {}
+    }, list.length);
+    list.push(clip);
+    return clip;
+};
+
+export const updateAnimationClip = (target, clipId, patch = {}) => {
+    const list = ensureAnimationList(target);
+    if (!list) return null;
+    const index = list.findIndex(clip => clip && clip.id === clipId);
+    if (index < 0) return null;
+    const current = normalizeAnimationClip(list[index], index);
+    const next = normalizeAnimationClip({
+        ...current,
+        ...patch,
+        id: current.id
+    }, index);
+    list[index] = next;
+    if (target.fwAnim && target.fwAnim.clipId === clipId) target.fwAnim.clip = next;
+    return next;
+};
+
+export const removeAnimationClip = (target, clipId) => {
+    const list = ensureAnimationList(target);
+    if (!list) return false;
+    const index = list.findIndex(clip => clip && clip.id === clipId);
+    if (index < 0) return false;
+    list.splice(index, 1);
+    if (target.fwAnim && target.fwAnim.clipId === clipId) target.fwAnim = null;
+    return true;
+};
+
+export const capturePose = target => {
+    if (!is3DTarget(target)) return null;
+    const state = getState(target);
+    return {
+        x: target.x / UNIT_PIXELS,
+        y: target.y / UNIT_PIXELS,
+        z: state.z,
+        rx: state.rx,
+        ry: state.ry,
+        rz: state.rz,
+        scale: state.scale3d
+    };
+};
+
+export const applyAnimationPose = (target, pose) => {
+    if (!is3DTarget(target) || !pose) return;
+    const state = getState(target);
+    const hasX = Number.isFinite(pose.x);
+    const hasY = Number.isFinite(pose.y);
+    if (hasX || hasY) {
+        const x = hasX ? pose.x : target.x / UNIT_PIXELS;
+        const y = hasY ? pose.y : target.y / UNIT_PIXELS;
+        target.setXY(x * UNIT_PIXELS, y * UNIT_PIXELS);
+    }
+    if (Number.isFinite(pose.z)) state.z = pose.z;
+    if (Number.isFinite(pose.rx)) state.rx = pose.rx;
+    if (Number.isFinite(pose.ry)) state.ry = pose.ry;
+    if (Number.isFinite(pose.rz)) state.rz = pose.rz;
+    if (Number.isFinite(pose.scale)) state.scale3d = Math.max(0, pose.scale);
+};
+
+export const setAnimationKeyframe = (target, clipId, prop, time, value, easing) => {
+    if (ANIMATION_PROPERTIES.indexOf(prop) === -1) return null;
+    const list = ensureAnimationList(target);
+    if (!list) return null;
+    const index = list.findIndex(clip => clip && clip.id === clipId);
+    if (index < 0) return null;
+    const clip = normalizeAnimationClip(list[index], index);
+    const t = Math.round(clamp(toNumber(time, 0), 0, clip.duration) * 1000) / 1000;
+    const keys = clip.tracks[prop] ? clip.tracks[prop].slice() : [];
+    const at = keys.findIndex(key => Math.abs(key.t - t) < 0.001);
+    const autoEase = () => {
+        if (easing && Object.prototype.hasOwnProperty.call(TWEEN_EASINGS, easing)) return easing;
+        if (at >= 0 && keys[at]) return keys[at].easing;
+        return 'linear';
+    };
+    const key = {t, v: toNumber(value, 0), easing: autoEase()};
+    if (at >= 0) keys[at] = key;
+    else keys.push(key);
+    keys.sort((a, b) => a.t - b.t);
+    clip.tracks[prop] = keys;
+    list[index] = clip;
+    if (target.fwAnim && target.fwAnim.clipId === clipId) target.fwAnim.clip = clip;
+    return clip;
+};
+
+export const removeAnimationKeyframe = (target, clipId, prop, time) => {
+    if (ANIMATION_PROPERTIES.indexOf(prop) === -1) return null;
+    const list = ensureAnimationList(target);
+    if (!list) return null;
+    const index = list.findIndex(clip => clip && clip.id === clipId);
+    if (index < 0) return null;
+    const clip = normalizeAnimationClip(list[index], index);
+    const t = clamp(toNumber(time, 0), 0, clip.duration);
+    const keys = (clip.tracks[prop] || []).filter(key => Math.abs(key.t - t) >= 0.001);
+    if (keys.length) clip.tracks[prop] = keys;
+    else delete clip.tracks[prop];
+    list[index] = clip;
+    if (target.fwAnim && target.fwAnim.clipId === clipId) target.fwAnim.clip = clip;
+    return clip;
+};
+
+/** 在任意时刻采样动画：返回该时间点被关键帧驱动的属性值（未驱动的属性不出现） */
+export const sampleAnimationClip = (clip, time) => {
+    if (!clip || !clip.tracks) return {};
+    const duration = Math.max(0.001, toNumber(clip.duration, DEFAULT_ANIMATION_DURATION));
+    const t = clamp(toNumber(time, 0), 0, duration);
+    const pose = {};
+    ANIMATION_PROPERTIES.forEach(prop => {
+        const keys = clip.tracks[prop];
+        if (!Array.isArray(keys) || !keys.length) return;
+        if (keys.length === 1 || t <= keys[0].t) {
+            pose[prop] = keys[0].v;
+            return;
+        }
+        const last = keys[keys.length - 1];
+        if (t >= last.t) {
+            pose[prop] = last.v;
+            return;
+        }
+        for (let i = 0; i < keys.length - 1; i++) {
+            const a = keys[i];
+            const b = keys[i + 1];
+            if (t < a.t || t > b.t) continue;
+            const span = b.t - a.t;
+            const raw = span > 1e-9 ? (t - a.t) / span : 1;
+            const ease = TWEEN_EASINGS[a.easing] || TWEEN_EASINGS.linear;
+            pose[prop] = a.v + (b.v - a.v) * ease(raw);
+            break;
+        }
+    });
+    return pose;
+};
+
+const resolveAnimationClip = (target, nameOrId) => {
+    const list = getAnimations(target);
+    if (!list.length) return null;
+    const key = nameOrId == null ? '' : String(nameOrId).trim();
+    if (!key) return list[0];
+    const lower = key.toLowerCase();
+    const direct = list.find(clip => clip.id === key || clip.name === key ||
+        clip.name.toLowerCase() === lower);
+    if (direct) return direct;
+    if (/^\d+$/.test(key)) return list[clamp(toNumber(key, 1) - 1, 0, list.length - 1)];
+    return null;
+};
+
+export const playAnimationClip = (vm, target, nameOrId) => {
+    const clip = resolveAnimationClip(target, nameOrId);
+    if (!clip) return false;
+    target.fwTween = null;
+    target.fwAnim = {
+        clipId: clip.id,
+        clipName: clip.name,
+        time: 0,
+        clip
+    };
+    notify(vm);
+    return true;
+};
+
+export const stepAnimations = (vm, dt) => {
+    if (!vm || !vm.runtime) return;
+    const timeScale = clamp(toNumber(getEffectiveWorld(vm).timeScale, 1), 0, 20);
+    if (timeScale <= 0) return;
+    const scaled = Math.max(0, toNumber(dt, 0)) * timeScale;
+    const targets = vm.runtime.targets || [];
+    for (const target of targets) {
+        const anim = target.fwAnim;
+        if (!anim) continue;
+        if (!is3DTarget(target)) {
+            target.fwAnim = null;
+            continue;
+        }
+        let clip = anim.clip;
+        if (!clip) {
+            const resolved = typeof anim.clipId === 'string' ?
+                resolveAnimationClip(target, anim.clipId) : null;
+            clip = resolved ? normalizeAnimationClip(resolved, 0) : null;
+        }
+        if (!clip) {
+            target.fwAnim = null;
+            continue;
+        }
+        const duration = Math.max(0.001, toNumber(clip.duration, DEFAULT_ANIMATION_DURATION));
+        anim.time = toNumber(anim.time, 0) + scaled;
+        let t;
+        if (clip.loop) {
+            t = anim.time % duration;
+            if (t < 0) t += duration;
+        } else if (anim.time >= duration) {
+            t = duration;
+        } else {
+            t = anim.time;
+        }
+        applyAnimationPose(target, sampleAnimationClip(clip, t));
+        if (!clip.loop && anim.time >= duration) target.fwAnim = null;
     }
 };
 

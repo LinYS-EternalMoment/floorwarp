@@ -16,6 +16,7 @@ import UpdatePanel from './update-panel.jsx';
 import TopbarIcon from './topbar-icons.jsx';
 import {commitProject} from './git-panel.jsx';
 import {createHistory} from './history.js';
+import AnimationTimeline from './animation-timeline.jsx';
 import ExtensionHub from './extension-hub.jsx';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
 import PerformancePanel from './performance.jsx';
@@ -58,6 +59,7 @@ const readLayout = () => {
 const WORKBENCH_TABS = [
     {id: 'canvas', label: '2D 画布'},
     {id: 'modeler', label: '3D 建模'},
+    {id: 'anim', label: '动画'},
     {id: 'versions', label: '版本舞台'},
     {id: 'vcs', label: '热更新'},
     {id: 'store', label: '扩展'}
@@ -371,6 +373,7 @@ const TurboShell = props => {
         {id: 'workbench', group: '视图切换', title: workbenchOpen ? '关闭工作台' : '打开工作台（2D 画布 / 3D 建模）', combo: combo('b', {ctrl: true}), run: () => setWorkbenchOpen(open => !open)},
         {id: 'wb-canvas', group: '视图切换', title: '工作台：2D 画布', run: () => openWorkbench('canvas')},
         {id: 'wb-modeler', group: '视图切换', title: '工作台：3D 建模', run: () => openWorkbench('modeler')},
+        {id: 'wb-anim', group: '视图切换', title: '工作台：3D 动画时间轴', run: () => openWorkbench('anim')},
         {id: 'wb-vcs', group: '视图切换', title: '工作台：版本控制', combo: combo('g', {ctrl: true, shift: true}), run: () => openWorkbench('vcs')},
         {id: 'wb-versions', group: '视图切换', title: '工作台：版本舞台（机器码版本）', combo: combo('5', {ctrl: true}), run: () => openWorkbench('versions')},
         {id: 'machine', group: '版本控制', title: '保存机器码（新建版本标签页）', combo: combo('m', {ctrl: true, shift: true}), run: handleSaveMachine, allowInInput: true},
@@ -457,6 +460,18 @@ const TurboShell = props => {
                         ) : (
                             <Modeler3DLanding vm={vm} />
                         )}
+                    </div>
+                </div>
+            );
+        }
+        if (workbenchTab === 'anim') {
+            return (
+                <div className={styles.wbBody}>
+                    <div className={styles.wbMain}>
+                        <AnimationTimeline
+                            targetId={editing ? editing.id : ''}
+                            vm={vm}
+                        />
                     </div>
                 </div>
             );

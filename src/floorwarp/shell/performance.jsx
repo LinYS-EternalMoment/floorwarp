@@ -23,6 +23,7 @@ import styles from './shell.css';
 
 const TABS = [
     {id: 'run', label: '运行'},
+    {id: 'monitor', label: '监视'},
     {id: 'editor', label: '编辑器'},
     {id: 'lab', label: '实验性'}
 ];
@@ -81,19 +82,51 @@ const formatSize = bytes => {
     return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`;
 };
 
+const StatRow = ({label, hint, value}) => (
+    <div className={styles.fwPerfRow}>
+        <span className={styles.fwPerfText}>
+            <span className={styles.fwPerfLabel}>{label}</span>
+            {hint ? <span className={styles.fwPerfHint}>{hint}</span> : null}
+        </span>
+        <span className={styles.fwPerfValue}>{value}</span>
+    </div>
+);
+
+StatRow.propTypes = {
+    label: PropTypes.string.isRequired,
+    hint: PropTypes.string,
+    value: PropTypes.string.isRequired
+};
+
+StatRow.defaultProps = {
+    hint: ''
+};
+
+const formatMs = (value, digits = 2) => `${(Number.isFinite(value) ? value : 0).toFixed(digits)} ms`;
+
 /**
  * 设置中心。
- * 把原来的「性能设置」扩成三块：运行时、编辑器偏好、实验性（录像）。
+ * 把原来的「性能设置」扩成四块：运行时、运行时监视器、编辑器偏好、实验性（录像）。
  */
 const PerformancePanel = props => {
     const {vm, onClose} = props;
     const [tab, setTab] = React.useState('run');
     const [state, setState] = React.useState(() => readState(vm));
+    const [monitor, setMonitor] = React.useState(() => api.getMonitorStats(vm));
     const [conf, setConf] = React.useState(getSettings);
     const [record, setRecord] = React.useState({on: isRecording(), seconds: recordingSeconds(), last: lastRecording()});
     useEscapeClose(onClose);
 
     React.useEffect(() => subscribeSettings(setConf), []);
+
+    React.useEffect(() => {
+        if (tab !== 'monitor') return undefined;
+        setMonitor(api.getMonitorStats(vm));
+        const timer = window.setInterval(() => {
+            setMonitor(api.getMonitorStats(vm));
+        }, 250);
+        return () => window.clearInterval(timer);
+    }, [tab, vm]);
 
     React.useEffect(() => {
         if (!record.on) return undefined;
@@ -326,6 +359,54 @@ const PerformancePanel = props => {
                                 一键性能模式
                             </button>
                             <span className={styles.fwPerfHint}>60 FPS · 关插值 · 关阴影 · 1x</span>
+                        </div>
+                    </React.Fragment>
+                ) : null}
+                {tab === 'monitor' ? (
+                    <React.Fragment>
+                        <div className={styles.fwPerfSection}>
+                            <div className={styles.fwPerfSectionTitle}>帧与耗时</div>
+                            <StatRow
+                                label="实际帧率"
+                                hint={monitor.running ? '有脚本在运行' : '当前没有脚本在运行'}
+                                value={`${Math.round(monitor.fps)} FPS`}
+                            />
+                            <StatRow
+                                label="帧间隔"
+                                hint="相邻两帧的真实间隔"
+                                value={formatMs(monitor.frameMs, 1)}
+                            />
+                            <StatRow
+                                label="物理耗时"
+                                hint={`固定步长 ${monitor.fixedStepMs.toFixed(1)} ms，本帧跑了 ${monitor.physicsSteps} 步`}
+                                value={formatMs(monitor.physicsMs)}
+                            />
+                            <StatRow
+                                label="渲染耗时"
+                                hint="3D 场景一帧的提交耗时"
+                                value={formatMs(monitor.renderMs)}
+                            />
+                        </div>
+                        <div className={styles.fwPerfSection}>
+                            <div className={styles.fwPerfSectionTitle}>渲染统计</div>
+                            <StatRow label="绘制调用" hint="draw calls" value={String(monitor.drawCalls)} />
+                            <StatRow label="三角形" hint="本帧提交的三角形数" value={String(monitor.triangles)} />
+                            <StatRow label="几何体" hint="显存中的几何体数量" value={String(monitor.geometries)} />
+                            <StatRow label="纹理" hint="显存中的贴图数量" value={String(monitor.textures)} />
+                        </div>
+                        <div className={styles.fwPerfSection}>
+                            <div className={styles.fwPerfSectionTitle}>场景对象</div>
+                            <StatRow label="3D 角色" hint="当前舞台上的 3D 目标" value={String(monitor.objects3D)} />
+                            <StatRow label="点光源" hint="上限 8 个" value={String(monitor.lights)} />
+                            <StatRow label="粒子" hint="存活中的粒子" value={String(monitor.particles)} />
+                            <StatRow label="物理体" hint="开启碰撞或物理的目标" value={String(monitor.physicsBodies)} />
+                            <StatRow label="角色" hint={`含 ${monitor.clones} 个克隆体`} value={String(monitor.sprites)} />
+                            <StatRow label="运行中的脚本" hint="当前线程数" value={String(monitor.threads)} />
+                        </div>
+                        <div className={styles.fwPerfFooter}>
+                            <span className={styles.fwPerfHint}>
+                                读数每 0.25 秒刷新一次；点开本页时才开始计时，关闭后不再采样
+                            </span>
                         </div>
                     </React.Fragment>
                 ) : null}

@@ -5,6 +5,8 @@ import {
     triangleIndices
 } from './model';
 import {
+    FIXED_PHYSICS_STEP,
+    MAX_PHYSICS_STEPS_PER_FRAME,
     attachEngine,
     getCurrentModel,
     getEffectiveWorld,
@@ -12,12 +14,71 @@ import {
     getState,
     is3DTarget,
     readPose,
+    stepAnimations,
     stepParticles,
     stepPhysics,
     stepTweens
 } from './engine';
 
 const degToRad = deg => (deg * Math.PI) / 180;
+
+/* ---- 贴图：按 URL 共享缓存，材质只持有引用 ---- */
+const textureCache = new Map();
+
+const loadTexture = url => {
+    let entry = textureCache.get(url);
+    if (entry) return entry;
+    entry = {texture: null, failed: false, waiting: []};
+    textureCache.set(url, entry);
+    try {
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+        loader.load(url, texture => {
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.anisotropy = 4;
+            entry.texture = texture;
+            entry.failed = false;
+            const waiting = entry.waiting.splice(0);
+            waiting.forEach(fn => fn(texture));
+        }, undefined, () => {
+            entry.failed = true;
+            entry.waiting.splice(0).forEach(fn => fn(null));
+        });
+    } catch (e) {
+        entry.failed = true;
+    }
+    return entry;
+};
+
+const disposeTextures = () => {
+    textureCache.forEach(entry => {
+        if (entry.texture) entry.texture.dispose();
+    });
+    textureCache.clear();
+};
+
+// 盒式投影生成 UV：每个面按自身法线的主轴做平面展开（1 贴图 ≈ 2 个世界单位）
+const projectUV = (x, y, z, nx, ny, nz, target, offset) => {
+    const ax = Math.abs(nx);
+    const ay = Math.abs(ny);
+    const az = Math.abs(nz);
+    let u;
+    let v;
+    if (ax >= ay && ax >= az) {
+        u = z * (nx >= 0 ? 1 : -1);
+        v = y;
+    } else if (ay >= ax && ay >= az) {
+        u = x;
+        v = z * (ny >= 0 ? 1 : -1);
+    } else {
+        u = x * (nz >= 0 ? 1 : -1);
+        v = y;
+    }
+    target[offset] = (u * 0.5) + 0.5;
+    target[offset + 1] = (v * 0.5) + 0.5;
+};
 
 const computeFaceNormal = (a, b, c) => {
     const ux = b[0] - a[0];
@@ -55,14 +116,28 @@ export const buildGeometry = object => {
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setIndex(indices);
         geometry.computeVertexNormals();
+        const smoothNormals = geometry.getAttribute('normal');
+        const smoothUV = new Float32Array(vertices.length * 2);
+        for (let i = 0; i < vertices.length; i++) {
+            const v = vertices[i];
+            if (!v) continue;
+            projectUV(
+                v[0], v[1], v[2],
+                smoothNormals.getX(i), smoothNormals.getY(i), smoothNormals.getZ(i),
+                smoothUV, i * 2
+            );
+        }
+        geometry.setAttribute('uv', new THREE.BufferAttribute(smoothUV, 2));
         geometry.userData.vertMap = null;
     } else {
         const valid = triangles.filter(tri =>
             vertices[tri[0]] && vertices[tri[1]] && vertices[tri[2]]);
         const positions = new Float32Array(valid.length * 9);
         const normals = new Float32Array(valid.length * 9);
+        const uvs = new Float32Array(valid.length * 9);
         const vertMap = new Uint32Array(valid.length * 3);
         let offset = 0;
+        let uvOffset = 0;
         for (let t = 0; t < valid.length; t++) {
             const tri = valid[t];
             const a = vertices[tri[0]];
@@ -76,7 +151,9 @@ export const buildGeometry = object => {
                 normals[offset] = normal[0];
                 normals[offset + 1] = normal[1];
                 normals[offset + 2] = normal[2];
+                projectUV(point[0], point[1], point[2], normal[0], normal[1], normal[2], uvs, uvOffset);
                 offset += 3;
+                uvOffset += 2;
             }
             vertMap[t * 3] = tri[0];
             vertMap[t * 3 + 1] = tri[1];
@@ -84,6 +161,7 @@ export const buildGeometry = object => {
         }
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
         geometry.userData.vertMap = vertMap;
     }
     geometry.computeBoundingSphere();
@@ -149,8 +227,28 @@ const materialClass = state => (
 const applyMaterialSettings = (material, object, state) => {
     const opacity = Math.max(0, Math.min(1, (object.opacity == null ? 1 : object.opacity) *
         ((state && typeof state.opacity === 'number' ? state.opacity : 100) / 100)));
-    const baseColor = (state && state.colorOverride) || object.color || '#4c9aff';
+    const textureUrl = state && state.texture ? String(state.texture) : '';
+    // 贴图模式下默认用白色，避免默认蓝色给贴图染色；显式设置颜色时仍按颜色着色
+    const baseColor = (state && state.colorOverride) ||
+        (textureUrl ? '#ffffff' : (object.color || '#4c9aff'));
     material.color.set(baseColor);
+    if (!material.userData) material.userData = {};
+    if (material.userData.fwTextureUrl !== textureUrl) {
+        material.userData.fwTextureUrl = textureUrl;
+        material.map = null;
+        if (textureUrl) {
+            const entry = loadTexture(textureUrl);
+            if (entry.texture) {
+                material.map = entry.texture;
+            } else if (!entry.failed) {
+                entry.waiting.push(texture => {
+                    if (material.userData.fwTextureUrl !== textureUrl) return;
+                    material.map = texture || null;
+                    material.needsUpdate = true;
+                });
+            }
+        }
+    }
     if ('roughness' in material) {
         material.roughness = state && state.roughnessOverride != null ?
             state.roughnessOverride : (object.roughness == null ? 0.48 : object.roughness);
@@ -287,7 +385,8 @@ export default class ThreeStageRuntime {
             `|${state.roughnessOverride == null ? '' : state.roughnessOverride}` +
             `|${state.metalnessOverride == null ? '' : state.metalnessOverride}` +
             `|${state.wireframe ? 1 : 0}|${state.flatShading ? 1 : 0}` +
-            `|${state.emissive || ''}|${state.materialMode || 'standard'}`;
+            `|${state.emissive || ''}|${state.materialMode || 'standard'}` +
+            `|${state.texture || ''}`;
         if (!entry || entry.modelRef !== model || entry.modelRev !== modelRev) {
             if (entry) {
                 this.scene.remove(entry.group);
@@ -622,9 +721,26 @@ export default class ThreeStageRuntime {
         const runtime = this.vm.runtime;
         const running = Boolean(runtime && runtime.threads && runtime.threads.length > 0);
         if (running) {
-            stepPhysics(this.vm, dt, target => target._fwBounds || {hx: 1, hy: 1, hz: 1});
+            // 物理固定步长（1/60 秒），与渲染帧率解耦，高刷屏与掉帧时结果一致
+            this.physicsAcc = (this.physicsAcc || 0) + dt;
+            const physicsStart = performance.now();
+            let steps = 0;
+            const boundsProvider = target => target._fwBounds || {hx: 1, hy: 1, hz: 1};
+            while (this.physicsAcc >= FIXED_PHYSICS_STEP && steps < MAX_PHYSICS_STEPS_PER_FRAME) {
+                stepPhysics(this.vm, FIXED_PHYSICS_STEP, boundsProvider);
+                this.physicsAcc -= FIXED_PHYSICS_STEP;
+                steps++;
+            }
+            if (steps >= MAX_PHYSICS_STEPS_PER_FRAME) this.physicsAcc = 0;
+            metrics.physicsMs = performance.now() - physicsStart;
+            metrics.physicsSteps = steps;
+        } else {
+            this.physicsAcc = 0;
+            metrics.physicsMs = 0;
+            metrics.physicsSteps = 0;
         }
         stepTweens(this.vm, dt);
+        stepAnimations(this.vm, dt);
         stepParticles(this.vm, dt);
         this.syncParticles();
         const alive = new Set();
@@ -654,12 +770,19 @@ export default class ThreeStageRuntime {
             this.camera.aspect = width / height;
             this.camera.updateProjectionMatrix();
         }
+        // 监视器读数：灯光 / 粒子 / 对象计数每帧更新，渲染耗时与绘制调用在绘制后回填
+        metrics.lights = this.pointLights.length;
+        metrics.particles = Array.isArray(this.vm.fwParticles) ? this.vm.fwParticles.length : 0;
+        metrics.objects3D = this.entries.size;
         // 2D 项目没有 3D 内容时跳过整帧绘制，编辑时不再为空的 3D 画布付 GPU 开销
         const hasScene = this.entries.size > 0 ||
             (this.vm.fwParticles && this.vm.fwParticles.length > 0) ||
             this.skyDome.visible ||
             this.gridHelper.visible;
         if (!hasScene) {
+            metrics.drawCalls = 0;
+            metrics.triangles = 0;
+            metrics.renderMs = 0;
             if (this._hadScene) {
                 this.renderer.clear(true, true, true);
                 this._hadScene = false;
@@ -667,7 +790,14 @@ export default class ThreeStageRuntime {
             return;
         }
         this._hadScene = true;
+        const renderStart = performance.now();
         this.renderer.render(this.scene, this.camera);
+        metrics.renderMs = performance.now() - renderStart;
+        const info = this.renderer.info;
+        metrics.drawCalls = info.render.calls;
+        metrics.triangles = info.render.triangles;
+        metrics.geometries = info.memory.geometries;
+        metrics.textures = info.memory.textures;
     }
 
     dispose () {
@@ -698,6 +828,7 @@ export default class ThreeStageRuntime {
             // ignore
         }
         this.renderer.dispose();
+        disposeTextures();
         try {
             this.renderer.forceContextLoss();
         } catch (e) {

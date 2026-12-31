@@ -7,6 +7,7 @@ import styles from './shell.css';
 import {useEscapeClose} from './overlays.jsx';
 
 const FAV_KEY = 'fw.ext.favs.v1';
+const CUSTOM_KEY = 'fw.ext.custom.v1';
 
 /**
  * 扩展中心。
@@ -28,7 +29,14 @@ const CATALOG = [
     {id: 'wedo2', name: 'LEGO WeDo 2.0', group: '硬件与实验', desc: '连接 WeDo 2.0 套装'},
     {id: 'makeymakey', name: 'Makey Makey', group: '硬件与实验', desc: '把任意导体变成按键'},
     {id: 'boost', name: 'LEGO BOOST', group: '硬件与实验', desc: '连接 BOOST 套装'},
-    {id: 'gdxfor', name: 'Go Direct Force', group: '硬件与实验', desc: '力与运动传感器'}
+    {id: 'gdxfor', name: 'Go Direct Force', group: '硬件与实验', desc: '力与运动传感器'},
+    {id: 'fwmath', name: '数学扩展', group: '计算与工具箱', desc: '取整、三角、幂、数论与随机数值'},
+    {id: 'fwcolor', name: '颜色工具', group: '计算与工具箱', desc: '分量读取、混色、调明暗、灰度与互补色'},
+    {id: 'fwtext', name: '文本与编码', group: '计算与工具箱', desc: '反转、统计、字符码、Base64 与 URL 编解码'},
+    {id: 'fwtime', name: '时间与计时', group: '计算与工具箱', desc: '读取日期时间，多个独立秒表'},
+    {id: 'fwrandom', name: '随机与概率', group: '计算与工具箱', desc: '概率判定、随机取项、洗牌与随机标识'},
+    {id: 'fwgeo', name: '2D 几何工具', group: '计算与工具箱', desc: '距离、中点、斜率、点旋转、插值与矩形判断'},
+    {id: 'fwlist', name: '列表工具箱', group: '计算与工具箱', desc: '读写真实列表：增删改查、排序、去重、统计与随机取项'}
 ];
 
 const readFavs = () => {
@@ -49,6 +57,33 @@ const writeFavs = list => {
     }
 };
 
+const readCustom = () => {
+    try {
+        const raw = window.localStorage.getItem(CUSTOM_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        return Array.isArray(list) ? list.filter(item => typeof item === 'string' && item) : [];
+    } catch (e) {
+        return [];
+    }
+};
+
+const writeCustom = list => {
+    try {
+        window.localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));
+    } catch (e) {
+        // 忽略
+    }
+};
+
+const isHttpUrl = value => {
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (e) {
+        return false;
+    }
+};
+
 const isLoaded = (vm, id) => {
     try {
         return vm.extensionManager.isExtensionLoaded(id);
@@ -62,9 +97,53 @@ const ExtensionHub = props => {
     const [query, setQuery] = React.useState('');
     const [favs, setFavs] = React.useState(readFavs);
     const [loaded, setLoaded] = React.useState(() => CATALOG.filter(item => isLoaded(vm, item.id)).map(item => item.id));
+    const [custom, setCustom] = React.useState(readCustom);
+    const [customLoaded, setCustomLoaded] = React.useState(() => readCustom().filter(url => isLoaded(vm, url)));
+    const [urlInput, setUrlInput] = React.useState('');
     const [busy, setBusy] = React.useState('');
     const [tip, setTip] = React.useState('');
     useEscapeClose(onClose);
+
+    const loadUrl = raw => {
+        if (busy) return;
+        const url = String(raw || '').trim();
+        if (!url) {
+            setTip('先粘贴扩展地址，例如 https://…/extension.js');
+            return;
+        }
+        if (!isHttpUrl(url)) {
+            setTip('扩展地址需以 http:// 或 https:// 开头');
+            return;
+        }
+        if (customLoaded.indexOf(url) !== -1) {
+            setTip('这个扩展已经加载过了');
+            return;
+        }
+        setBusy(url);
+        setTip('');
+        Promise.resolve(vm.extensionManager.loadExtensionURL(url))
+            .then(() => {
+                setCustomLoaded(list => (list.indexOf(url) === -1 ? list.concat(url) : list));
+                setCustom(list => {
+                    if (list.indexOf(url) !== -1) return list;
+                    const next = list.concat(url);
+                    writeCustom(next);
+                    return next;
+                });
+                setUrlInput('');
+                setTip('已加载自定义扩展，积木出现在左侧分类里');
+            })
+            .catch(() => setTip('加载失败：检查地址能否访问、是否为有效的 Scratch 扩展'))
+            .then(() => setBusy(''));
+    };
+
+    const removeCustom = url => {
+        setCustom(list => {
+            const next = list.filter(item => item !== url);
+            writeCustom(next);
+            return next;
+        });
+    };
 
     const toggleFav = id => {
         const next = favs.indexOf(id) === -1 ? favs.concat(id) : favs.filter(item => item !== id);
@@ -132,7 +211,7 @@ const ExtensionHub = props => {
             <div className={styles.helpHeader}>
                 <div>
                     <div className={styles.helpTitle}>扩展中心</div>
-                    <div className={styles.helpSub}>全部为随包内置，断网可用</div>
+                    <div className={styles.helpSub}>内置扩展断网可用，也可粘贴地址加载第三方扩展</div>
                 </div>
                 <button className={styles.helpClose} title="关闭（Esc）" aria-label="关闭" type="button" onClick={onClose}>×</button>
             </div>
@@ -147,7 +226,59 @@ const ExtensionHub = props => {
                 />
                 {tip ? <span className={styles.extTip}>{tip}</span> : null}
             </div>
+            <div className={styles.extSearchRow}>
+                <input
+                    className={styles.extSearch}
+                    placeholder="或粘贴扩展地址（https://…/extension.js）后回车"
+                    type="url"
+                    value={urlInput}
+                    onChange={event => setUrlInput(event.target.value)}
+                    onKeyDown={event => {
+                        if (event.key === 'Enter') loadUrl(urlInput);
+                    }}
+                />
+                <button
+                    className={styles.toolBtn}
+                    disabled={Boolean(busy)}
+                    type="button"
+                    onClick={() => loadUrl(urlInput)}
+                >加载地址</button>
+            </div>
             <div className={styles.extHubBody}>
+                {custom.length || customLoaded.length ? (
+                    <div className={styles.extGroup}>
+                        <div className={styles.extGroupTitle}>自定义扩展（URL）</div>
+                        {custom.concat(customLoaded.filter(url => custom.indexOf(url) === -1)).map(url => (
+                            <div
+                                className={classNames(
+                                    styles.extItem,
+                                    customLoaded.indexOf(url) !== -1 && styles.extItemLoaded
+                                )}
+                                key={url}
+                            >
+                                <span className={styles.extItemText}>
+                                    <span className={styles.extItemName}>{url}</span>
+                                    <span className={styles.extItemDesc}>来自网络的扩展，需要联网才能加载</span>
+                                </span>
+                                <button
+                                    className={classNames(
+                                        styles.extLoad,
+                                        customLoaded.indexOf(url) !== -1 && styles.extLoadDone
+                                    )}
+                                    disabled={busy === url}
+                                    type="button"
+                                    onClick={() => loadUrl(url)}
+                                >{customLoaded.indexOf(url) !== -1 ? '已加载' : (busy === url ? '加载中' : '加载')}</button>
+                                <button
+                                    className={styles.extStar}
+                                    title="从列表移除"
+                                    type="button"
+                                    onClick={() => removeCustom(url)}
+                                >×</button>
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
                 {favorites.length ? (
                     <div className={styles.extGroup}>
                         <div className={styles.extGroupTitle}>收藏</div>

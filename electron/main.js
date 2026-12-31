@@ -97,7 +97,21 @@ const startStaticServer = () => new Promise((resolve, reject) => {
             return;
         }
         if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-            // 页面路由回退到编辑器入口
+            // 只有页面路由（无扩展名、非静态资源目录）才回退到编辑器入口；
+            // 缺失的 js/css/懒加载分块必须返回 404，否则浏览器会把 editor.html 当脚本执行，
+            // 报出难懂的「Cannot find module './src/...'」而不是「加载分块失败」。
+            const isAsset = urlPath.startsWith('/js/') || urlPath.startsWith('/static/') ||
+                path.extname(urlPath) !== '';
+            if (isAsset) {
+                console.log(`[FloorWarp] 404 ${urlPath}`);
+                res.writeHead(404, {
+                    'Content-Type': 'text/plain; charset=utf-8',
+                    'Cache-Control': 'no-store',
+                    'X-Content-Type-Options': 'nosniff'
+                });
+                res.end('404 Not Found');
+                return;
+            }
             filePath = path.join(webRoot, 'editor.html');
         }
         fs.stat(filePath, (err, stat) => {
@@ -115,6 +129,7 @@ const startStaticServer = () => new Promise((resolve, reject) => {
                 'Content-Type': MIME[ext] || 'application/octet-stream',
                 'Content-Length': stat.size,
                 'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+                'X-Content-Type-Options': 'nosniff',
                 'Document-Isolation-Policy': 'isolate-and-credentialless',
                 'Cross-Origin-Opener-Policy': 'same-origin',
                 'Cross-Origin-Embedder-Policy': 'credentialless'
@@ -743,7 +758,7 @@ const createWindow = async () => {
         try {
             origin = new URL(url).origin;
         } catch (e) {
-            origin = '';
+            // 无效 URL 的 origin 保持空串，按非本地来源处理
         }
         if (origin !== `http://127.0.0.1:${port}`) {
             event.preventDefault();

@@ -4994,3 +4994,370 @@ select.propInput {
             color-mix(in srgb, var(--fw-accent) 18%, var(--fw-bg)) 100%);
     background-attachment: fixed;
 }
+
+/* ------------------------------------------------------------------ */
+/* 3D 关键帧动画时间轴（AnimationTimeline）                             */
+/* ------------------------------------------------------------------ */
+
+.animRoot {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px 18px;
+    box-sizing: border-box;
+    color: var(--fw-text);
+}
+
+.animHead {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.animTitleRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.animTitle {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--fw-text);
+}
+
+.animSub,
+.animHint {
+    font-size: 12px;
+    color: var(--fw-muted);
+}
+
+.animControls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.animField {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--fw-muted);
+    white-space: nowrap;
+}
+
+.animSelect,
+.animInput,
+.animNum {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--fw-border);
+    border-radius: 6px;
+    background: var(--fw-panel);
+    color: var(--fw-text);
+    font-size: 12px;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.animInput { width: 110px; }
+.animNum { width: 78px; }
+
+.animSelect:focus,
+.animInput:focus,
+.animNum:focus {
+    border-color: var(--fw-accent);
+}
+
+.animCheck {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--fw-text);
+    cursor: pointer;
+    user-select: none;
+}
+
+.animBtn {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--fw-border);
+    border-radius: 6px;
+    background: var(--fw-panel);
+    color: var(--fw-text);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.animBtn:hover:not(:disabled) {
+    border-color: var(--fw-accent);
+    background: var(--fw-accent-soft);
+}
+
+.animBtn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.animBtnPrimary {
+    border-color: var(--fw-accent);
+    background: var(--fw-accent);
+    color: #ffffff;
+}
+
+.animBtnPrimary:hover:not(:disabled) {
+    border-color: var(--fw-accent-strong);
+    background: var(--fw-accent-strong);
+    color: #ffffff;
+}
+
+.animBtnDanger {
+    color: var(--fw-danger);
+}
+
+.animBtnDanger:hover:not(:disabled) {
+    border-color: var(--fw-danger);
+    background: color-mix(in srgb, var(--fw-danger) 12%, transparent);
+}
+
+.animTransport {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.animTimeReadout {
+    margin-left: 4px;
+    padding: 3px 9px;
+    border: 1px solid var(--fw-border-soft);
+    border-radius: 999px;
+    background: var(--fw-panel-2);
+    color: var(--fw-text);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.animBody {
+    flex: 1 1 auto;
+    min-height: 250px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow: hidden;
+    border: 1px solid var(--fw-border);
+    border-radius: 8px;
+    background: var(--fw-panel);
+}
+
+.animRow {
+    display: flex;
+    align-items: stretch;
+    min-height: 34px;
+    border-bottom: 1px solid var(--fw-border-soft);
+}
+
+.animRow:last-child {
+    border-bottom: none;
+}
+
+.animRowActive {
+    background: var(--fw-accent-soft);
+}
+
+.animLabelCol {
+    flex: 0 0 136px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 8px 0 12px;
+    border-right: 1px solid var(--fw-border-soft);
+    box-sizing: border-box;
+}
+
+.animColTitle {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    color: var(--fw-muted);
+}
+
+.animPropName {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fw-text);
+    white-space: nowrap;
+}
+
+.animKeyCount {
+    font-size: 11px;
+    color: var(--fw-faint);
+    white-space: nowrap;
+}
+
+.animRecBtn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--fw-border);
+    border-radius: 5px;
+    background: var(--fw-panel-2);
+    color: var(--fw-accent);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.animRecBtn:hover {
+    border-color: var(--fw-accent);
+    background: var(--fw-accent-soft);
+}
+
+.animTrackArea {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 34px;
+    cursor: crosshair;
+    user-select: none;
+    touch-action: none;
+    background-image: linear-gradient(to right, var(--fw-border-soft) 1px, transparent 1px);
+    background-size: calc(100% / 8) 100%;
+}
+
+.animRulerTrack {
+    min-height: 24px;
+    background-color: var(--fw-panel-2);
+}
+
+.animTick {
+    position: absolute;
+    top: 5px;
+    padding-left: 4px;
+    font-size: 10px;
+    color: var(--fw-faint);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.animPlayhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 3;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--fw-danger);
+    pointer-events: none;
+}
+
+.animPlayheadRuler::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -5px;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid var(--fw-danger);
+}
+
+.animKey {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    width: 20px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--fw-accent);
+    font-size: 15px;
+    line-height: 22px;
+    text-align: center;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+    text-shadow: 0 0 3px var(--fw-panel), 0 0 2px var(--fw-panel);
+}
+
+.animKey:hover {
+    color: var(--fw-accent-strong);
+    transform: translate(-50%, -50%) scale(1.15);
+}
+
+.animKeySelected {
+    color: var(--fw-danger);
+    text-shadow: 0 0 4px var(--fw-panel);
+}
+
+.animKeyEditor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--fw-accent-border);
+    border-radius: 8px;
+    background: var(--fw-panel-2);
+}
+
+.animKeyEditorTitle {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--fw-text);
+}
+
+.animEmpty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 32px 18px;
+    text-align: center;
+    color: var(--fw-muted);
+}
+
+.animEmptyTitle {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--fw-text);
+}
+
+.animEmptyText {
+    max-width: 460px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.animNotice {
+    margin-left: auto;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--fw-accent-soft, rgba(76, 154, 255, 0.16));
+    color: var(--fw-text);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.animNoticeError {
+    background: var(--fw-danger-soft, rgba(255, 90, 90, 0.18));
+    color: var(--fw-danger, #ff6b6b);
+}
+
+.animFileInput {
+    display: none;
+}

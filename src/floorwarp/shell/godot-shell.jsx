@@ -17,6 +17,7 @@ import {commitProject} from './git-panel.jsx';
 import {PromptDialog, useContextMenu} from './context-menu.jsx';
 import {createHistory} from './history.js';
 import ExtensionHub from './extension-hub.jsx';
+import AnimationTimeline from './animation-timeline.jsx';
 import {getSetting} from './settings.js';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
 import PerformancePanel from './performance.jsx';
@@ -63,6 +64,7 @@ const readLayout = () => {
 const TABS = [
     {id: '2d', label: '2D'},
     {id: '3d', label: '3D'},
+    {id: 'anim', label: '动画'},
     {id: 'code', label: '代码'},
     {id: 'git', label: '热更新'},
     {id: 'stage', label: '舞台'},
@@ -91,6 +93,13 @@ const TabIcon = ({id}) => {
         return (
             <svg {...common}>
                 <path d="M7 5 2.5 10 7 15M13 5l4.5 5L13 15" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
+            </svg>
+        );
+    case 'anim':
+        return (
+            <svg {...common}>
+                <path d="M10 2.6 17.4 10 10 17.4 2.6 10z" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.6" />
+                <path d="M10 6.6 13.4 10 10 13.4 6.6 10z" fill="currentColor" />
             </svg>
         );
     case 'stage':
@@ -480,6 +489,7 @@ const GodotShell = props => {
         {id: 'tabgit', group: '视图切换', title: '切换到版本控制', combo: combo('4', {ctrl: true}), run: () => setTab('git')},
         {id: 'tabstage', group: '视图切换', title: '切换到舞台', combo: combo('5', {ctrl: true}), run: () => setTab('stage')},
         {id: 'tabstore', group: '视图切换', title: '切换到扩展与资源', combo: combo('6', {ctrl: true}), run: () => setTab('store')},
+        {id: 'tabanim', group: '视图切换', title: '切换到动画时间轴', combo: combo('7', {ctrl: true}), run: () => setTab('anim')},
         {id: 'tabnext', group: '视图切换', title: '切换到下一个工作区', combo: combo('tab', {ctrl: true}), run: cycleTab},
         {id: 'dock', group: '视图切换', title: bottomOpen ? '关闭代码区' : '打开代码区', combo: [combo('j', {ctrl: true}), combo('`', {ctrl: true})], run: () => {
             if (bottomOpen && tab === 'code') setTab(lastCanvasTab.current || '2d');
@@ -855,6 +865,16 @@ const GodotShell = props => {
                 </React.Fragment>
             );
         }
+        if (tab === 'anim') {
+            return (
+                <React.Fragment>
+                    <span className={styles.toolbarLabel}>
+                        {editing ? `${editing.getName()} · 关键帧动画` : '关键帧动画'}
+                    </span>
+                    <span className={styles.toolbarSpacer} />
+                </React.Fragment>
+            );
+        }
         if (tab === 'code') {
             return (
                 <React.Fragment>
@@ -901,6 +921,15 @@ const GodotShell = props => {
                 <div className={styles.modelerHost} onContextMenu={openSceneMenu}>
                     <Modeler3DLanding vm={vm} />
                 </div>
+            );
+        }
+        if (tab === 'anim') {
+            return (
+                <AnimationTimeline
+                    key="anim-timeline"
+                    targetId={editingId}
+                    vm={vm}
+                />
             );
         }
         if (tab === 'stage') {
@@ -998,8 +1027,9 @@ const GodotShell = props => {
     );
 
     const targets = getTargets(vm).filter(target => !target.isStage);
+    const is3DView = tab === '3d' || tab === 'anim';
     const canvasTabs = targets
-        .filter(target => (tab === '3d' ? is3DTarget(target) : !is3DTarget(target)))
+        .filter(target => (is3DView ? is3DTarget(target) : !is3DTarget(target)))
         .sort((a, b) => (a.id === editingId ? -1 : b.id === editingId ? 1 : 0));
     const codeTabs = openCodeTabs
         .map(id => targets.find(target => target.id === id))
@@ -1126,7 +1156,7 @@ const GodotShell = props => {
                         className={styles.godotUpper}
                         style={{display: tab === 'code' ? 'none' : 'flex'}}
                     >
-                        {tab === '2d' || tab === '3d' ? (
+                        {tab === '2d' || tab === '3d' || tab === 'anim' ? (
                             <aside className={styles.godotLeft}>
                                 <div className={styles.dockHeader} onContextMenu={openSceneMenu}>
                                     <span className={styles.dockTitle}>场景树</span>
@@ -1153,7 +1183,7 @@ const GodotShell = props => {
                                 className={styles.godotToolbar}
                                 style={{display: tab === 'stage' ? 'none' : 'flex'}}
                             >{renderToolbar()}</div>
-                            {tab === '2d' || tab === '3d' ? (
+                            {tab === '2d' || tab === '3d' || tab === 'anim' ? (
                                 <div className={styles.subTabBar} onContextMenu={openSceneMenu}>
                                     {canvasTabs.map(target => (
                                         <button
@@ -1172,9 +1202,9 @@ const GodotShell = props => {
                                     ))}
                                     <button
                                         className={styles.subTabAdd}
-                                        title={tab === '3d' ? '新建 3D 角色' : '新建 2D 角色'}
+                                        title={is3DView ? '新建 3D 角色' : '新建 2D 角色'}
                                         type="button"
-                                        onClick={tab === '3d' ? handleCreate3D : handleCreate2D}
+                                        onClick={is3DView ? handleCreate3D : handleCreate2D}
                                     >＋</button>
                                     <span className={styles.subTabSpacer} />
                                 </div>

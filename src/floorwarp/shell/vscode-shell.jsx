@@ -15,6 +15,7 @@ import TopbarIcon from './topbar-icons.jsx';
 import {commitProject} from './git-panel.jsx';
 import {PromptDialog, useContextMenu} from './context-menu.jsx';
 import {createHistory} from './history.js';
+import AnimationTimeline from './animation-timeline.jsx';
 import ExtensionHub from './extension-hub.jsx';
 import {getSetting} from './settings.js';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
@@ -48,6 +49,7 @@ import styles from './shell.css';
 const VIEWS = [
     {id: 'canvas', label: '2D 画布'},
     {id: 'modeler', label: '3D 建模'},
+    {id: 'anim', label: '动画'},
     {id: 'code2d', label: '代码 · 2D'},
     {id: 'code3d', label: '代码 · 3D'},
     {id: 'vcs', label: '热更新'},
@@ -91,6 +93,13 @@ const VsIcon = ({id, size = 18}) => {
             <svg {...common}>
                 <path d="M7 5 2.5 10 7 15M13 5l4.5 5L13 15" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
                 {id === 'code3d' ? <circle cx="10" cy="10" fill="currentColor" r="1.5" /> : null}
+            </svg>
+        );
+    case 'anim':
+        return (
+            <svg {...common}>
+                <path d="M10 2.6 17.4 10 10 17.4 2.6 10z" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
+                <path d="M10 6.6 13.4 10 10 13.4 6.6 10z" fill="currentColor" />
             </svg>
         );
     case 'stage':
@@ -649,7 +658,7 @@ const VSCodeShell = props => {
             nonce: prev.nonce + 1
         }));
     };
-    const activityIds = ['canvas', 'modeler', 'code2d', 'vcs', 'stage', 'store'];
+    const activityIds = ['canvas', 'modeler', 'anim', 'code2d', 'vcs', 'stage', 'store'];
 
     return (
         <div className={styles.vsShell}>
@@ -841,6 +850,14 @@ const VSCodeShell = props => {
                                 ) : (
                                     <Modeler3DLanding vm={vm} />
                                 )}
+                            </div>
+                        ) : null}
+                        {activeView === 'anim' ? (
+                            <div className={styles.vsViewFill}>
+                                <AnimationTimeline
+                                    targetId={editingId || ''}
+                                    vm={vm}
+                                />
                             </div>
                         ) : null}
                         <div
