@@ -1,4 +1,3 @@
-import PropTypes from 'prop-types';
 import React from 'react';
 
 import {desktopUpdater, isDesktop} from '../desktop.js';
@@ -114,7 +113,5 @@ const UpdatePanel = () => {
         </div>
     );
 };
-
-UpdatePanel.propTypes = {};
 
 export default UpdatePanel;
