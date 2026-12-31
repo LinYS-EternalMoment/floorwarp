@@ -7,6 +7,7 @@ const {execFile, spawn} = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const {startAutoUpdate, registerUpdaterHandlers} = require('./updater');
 
 const APP_NAME = 'FloorWarp';
 const ICON_PATH = path.join(__dirname, 'icon.png');
@@ -770,8 +771,10 @@ if (!app.requestSingleInstanceLock()) {
         registerGitHandlers();
         registerTerminalHandlers();
         registerProjectHandlers();
+        registerUpdaterHandlers();
         autoRegisterAssociation().catch(() => {});
         await createWindow();
+        startAutoUpdate().catch(() => {});
 
         app.on('activate', () => {
             if (BrowserWindow.getAllWindows().length === 0) createWindow();

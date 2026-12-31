@@ -10,6 +10,8 @@
   WriteRegStr HKCU "Software\Classes\Applications\FloorWarp.exe\shell\open\command" "" '"$INSTDIR\FloorWarp.exe" "%1"'
   WriteRegStr HKCU "Software\Classes\Applications\FloorWarp.exe\FriendlyAppName" "" "FloorWarp"
   WriteRegStr HKCU "Software\Classes\Applications\FloorWarp.exe\SupportedTypes" ".sb3" ""
+  ; 热更新默认开启，应用首启会读这个值，也可以在应用内改
+  WriteRegDWORD HKCU "Software\FloorWarp" "AutoUpdate" 1
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 !macroend
 
