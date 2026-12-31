@@ -70,7 +70,7 @@ const startStaticServer = () => new Promise((resolve, reject) => {
         }
         if (urlPath === '/') urlPath = '/editor.html';
         if (urlPath === PROJECT_ROUTE) {
-            let stat = null;
+            let stat;
             try {
                 stat = projectPath && fs.statSync(projectPath);
             } catch (e) {

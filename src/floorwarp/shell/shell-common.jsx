@@ -131,7 +131,6 @@ export const useVmEvents = (vm, events) => {
             alive = false;
             events.forEach(name => vm.off(name, bump));
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [vm]);
 };
 
@@ -898,7 +897,7 @@ export class SceneTree extends React.Component {
         );
     }
     render () {
-        const {vm, selectedNodeId, onSelectNode, variant} = this.props;
+        const {vm, selectedNodeId, variant} = this.props;
         const targets = getTargets(vm);
         const stage = targets.find(target => target.isStage);
         const editing = getEditingTarget(vm);
@@ -2488,9 +2487,8 @@ export class Canvas2D extends React.Component {
         return rows;
     }
     render () {
-        const {vm, selectedNodeId} = this.props;
+        const {selectedNodeId} = this.props;
         const scale = this.getScale();
-        const nodes = getNodes(vm);
         return (
             <div className={styles.canvas2dRoot} ref={this.setOuter} tabIndex={-1} onWheel={this.handleWheel}>
                 <div className={styles.canvas2dStageWrap}>

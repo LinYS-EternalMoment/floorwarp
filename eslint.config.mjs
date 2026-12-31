@@ -7,6 +7,8 @@ import globals from 'globals';
 export default defineConfig(
     globalIgnores([
         'build/',
+        'dist/',
+        'vendor/',
         'test/',
         'src/examples/',
         'src/addons/ScratchAddons/',
@@ -50,6 +52,17 @@ export default defineConfig(
     },
 
     {
+        files: ['electron/**/*.js'],
+        languageOptions: {
+            sourceType: 'commonjs',
+            globals: {
+                ...globals.node,
+                ...globals.browser
+            }
+        }
+    },
+
+    {
         files: ['src/**/*.{js,jsx}'],
         ignores: ['src/addons/pull.js', 'src/lib/tw-recolor/build.js'],
         plugins: {
@@ -88,6 +101,14 @@ export default defineConfig(
             'react/no-danger-with-children': 'error',
             'react/no-string-refs': 'error',
             'react/jsx-no-literals': 'error'
+        }
+    },
+
+    // FloorWarp 自有界面直接写中文文案，不经过 i18n，上游的 jsx-no-literals 在这里不适用
+    {
+        files: ['src/floorwarp/**/*.{js,jsx}', 'src/components/menu-bar/fw-community-menu.jsx'],
+        rules: {
+            'react/jsx-no-literals': 'off'
         }
     }
 );

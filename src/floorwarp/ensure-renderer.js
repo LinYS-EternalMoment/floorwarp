@@ -12,7 +12,7 @@ const STAGE_HEIGHT = 360;
  */
 const ensureRenderer = vm => {
     if (!vm || !vm.runtime || vm.runtime.renderer) return vm ? vm.runtime.renderer : null;
-    let renderer = null;
+    let renderer;
     try {
         const canvas = document.createElement('canvas');
         renderer = new Renderer(

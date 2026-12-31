@@ -98,7 +98,7 @@ const handleTerminal = (req, res) => {
         if (body.length > 1024 * 1024) req.destroy();
     });
     req.on('end', () => {
-        let payload = {};
+        let payload;
         try {
             payload = JSON.parse(body || '{}');
         } catch (e) {

@@ -13,7 +13,7 @@ import styles from './shell.css';
  * 除了标准的项目数据，还额外保存 Godot 节点列表（fwNodes），保证版本可以完整还原。
  */
 export const buildProjectJson = vm => {
-    let data = {};
+    let data;
     try {
         data = JSON.parse(vm.toJSON());
     } catch (e) {

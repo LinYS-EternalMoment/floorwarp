@@ -258,7 +258,7 @@ export const getNodeWorldMap = (nodes, spriteWorld) => {
  *  options.baseWorld 起点偏移（父节点是角色时传角色坐标）
  */
 export const walkNodeTree = (nodes, options = {}) => {
-    const {collapsed, spriteWorld, parentId = null, baseWorld} = options;
+    const {collapsed, parentId = null, baseWorld} = options;
     const startWorld = baseWorld || {x: 0, y: 0};
     const {roots} = getNodeTree(nodes);
     const out = [];
