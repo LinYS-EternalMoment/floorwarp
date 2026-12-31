@@ -6,6 +6,8 @@ import FwColor from '../src/floorwarp/extensions/color/index.js';
 import FwText from '../src/floorwarp/extensions/text/index.js';
 import FwTime from '../src/floorwarp/extensions/time/index.js';
 import FwRandom from '../src/floorwarp/extensions/random/index.js';
+import FwGeo from '../src/floorwarp/extensions/geo/index.js';
+import FwList from '../src/floorwarp/extensions/list/index.js';
 import {registerBuiltinExtensions} from '../src/floorwarp/extensions/register.js';
 
 const EXTENSIONS = [
@@ -13,7 +15,9 @@ const EXTENSIONS = [
     ['fwcolor', FwColor],
     ['fwtext', FwText],
     ['fwtime', FwTime],
-    ['fwrandom', FwRandom]
+    ['fwrandom', FwRandom],
+    ['fwgeo', FwGeo],
+    ['fwlist', FwList]
 ];
 
 test('每个扩展的 getInfo 结构合法', () => {
@@ -87,6 +91,69 @@ test('随机扩展概率与取项在合法范围', () => {
     assert.ok(/^[0-9a-f-]+$/.test(ext.uuid()));
 });
 
+test('几何扩展距离、中点、旋转与插值正确', () => {
+    const ext = new FwGeo(undefined);
+    assert.equal(ext.distance({X1: 0, Y1: 0, X2: 3, Y2: 4}), 5);
+    assert.equal(ext.midX({X1: 0, X2: 100}), 50);
+    assert.equal(ext.midY({Y1: 0, Y2: 80}), 40);
+    assert.ok(Math.abs(ext.rotateX({X: 100, Y: 0, ANGLE: 90})) < 1e-9);
+    assert.ok(Math.abs(ext.rotateY({X: 100, Y: 0, ANGLE: 90}) - 100) < 1e-9);
+    assert.equal(ext.lerp({A: 0, B: 100, T: 0.5}), 50);
+    assert.equal(ext.distanceToOrigin({X: 3, Y: 4}), 5);
+    assert.equal(ext.pointInRect({PX: 10, PY: 10, RX: 0, RY: 0, RW: 50, RH: 50}), true);
+    assert.equal(ext.pointInRect({PX: 60, PY: 10, RX: 0, RY: 0, RW: 50, RH: 50}), false);
+});
+
+const makeListTarget = entries => {
+    const list = {name: '列表', type: 'list', value: entries.slice(), _monitorUpToDate: true};
+    return {
+        list,
+        lookupVariableByNameAndType (name, type) {
+            return type === 'list' && name === '列表' ? list : null;
+        }
+    };
+};
+
+test('列表工具箱可读写伪列表', () => {
+    const ext = new FwList(undefined);
+    const target = makeListTarget([1, 2, 3]);
+    const util = {target};
+    assert.equal(ext.length({NAME: '列表'}, util), 3);
+    assert.equal(ext.item({NAME: '列表', INDEX: 2}, util), '2');
+    assert.equal(ext.contains({NAME: '列表', ITEM: 2}, util), true);
+    assert.equal(ext.indexOf({NAME: '列表', ITEM: 3}, util), 3);
+    assert.equal(ext.countItem({NAME: '列表', ITEM: 2}, util), 1);
+    assert.equal(ext.join({NAME: '列表', SEP: ','}, util), '1,2,3');
+    assert.equal(ext.sum({NAME: '列表'}, util), 6);
+    assert.equal(ext.average({NAME: '列表'}, util), 2);
+    assert.equal(ext.max({NAME: '列表'}, util), 3);
+    assert.equal(ext.min({NAME: '列表'}, util), 1);
+
+    ext.add({NAME: '列表', ITEM: 4}, util);
+    assert.equal(ext.length({NAME: '列表'}, util), 4);
+    ext.insert({NAME: '列表', ITEM: 0, INDEX: 1}, util);
+    assert.deepEqual(target.list.value, [0, 1, 2, 3, 4]);
+    ext.replace({NAME: '列表', INDEX: 1, ITEM: 9}, util);
+    assert.equal(target.list.value[0], 9);
+    ext.delete({NAME: '列表', INDEX: 5}, util);
+    assert.equal(ext.length({NAME: '列表'}, util), 4);
+
+    const dup = makeListTarget([2, 2, 1, 3, 3]);
+    const dupUtil = {target: dup};
+    ext.removeDup({NAME: '列表'}, dupUtil);
+    assert.deepEqual(dup.list.value, [2, 1, 3]);
+    ext.sortDesc({NAME: '列表'}, dupUtil);
+    assert.deepEqual(dup.list.value, [3, 2, 1]);
+    ext.reverse({NAME: '列表'}, dupUtil);
+    assert.deepEqual(dup.list.value, [1, 2, 3]);
+
+    // 找不到列表时安全降级
+    const empty = {lookupVariableByNameAndType: () => null};
+    const emptyUtil = {target: empty};
+    assert.equal(ext.length({NAME: '缺失'}, emptyUtil), 0);
+    assert.equal(ext.item({NAME: '缺失', INDEX: 1}, emptyUtil), '');
+    assert.equal(ext.contains({NAME: '缺失', ITEM: 1}, emptyUtil), false);
+});
 test('registerBuiltinExtensions 可安全挂载到伪 VM', () => {
     const calls = [];
     const fakeVm = {

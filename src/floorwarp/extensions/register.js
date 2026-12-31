@@ -3,6 +3,8 @@ import FwColor from './color/index.js';
 import FwText from './text/index.js';
 import FwTime from './time/index.js';
 import FwRandom from './random/index.js';
+import FwGeo from './geo/index.js';
+import FwList from './list/index.js';
 
 // 本地内置扩展清单：id 与扩展中心列表、积木分类 id 保持一致
 const BUILTINS = [
@@ -10,7 +12,9 @@ const BUILTINS = [
     ['fwcolor', FwColor],
     ['fwtext', FwText],
     ['fwtime', FwTime],
-    ['fwrandom', FwRandom]
+    ['fwrandom', FwRandom],
+    ['fwgeo', FwGeo],
+    ['fwlist', FwList]
 ];
 
 /**

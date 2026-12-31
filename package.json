@@ -1,6 +1,6 @@
 {
   "name": "floorwarp-gui",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "FloorWarp GUI - Scratch 3.0 based editor with 3D sprites, 3D modeler, physics and Godot-inspired features",
   "author": "Massachusetts Institute of Technology",
   "license": "GPL-3.0",
@@ -19,7 +19,7 @@
     "watch": "webpack --watch",
     "icon": "node electron/make-icon.js",
     "electron:start": "electron .",
-    "electron:dist": "electron-builder --win"
+    "electron:dist": "npm run webpack && electron-builder --win"
   },
   "dependencies": {
     "@microbit/microbit-universal-hex": "0.2.2",
