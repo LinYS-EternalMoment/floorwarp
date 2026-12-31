@@ -1,48 +1,51 @@
 // 安装自检：先看仓库能不能装得上，再谈构建
-// 1. package.json 写 file:vendor/scratch-vm 时，vendor/scratch-vm 必须真的在仓库里
-// 2. package-lock.json 里 scratch-vm 的来源要和 package.json 对得上，否则 npm ci 直接报错
-// 3. lock 里的 resolved 不能是 git+ssh，否则 CI 没有密钥克隆不下来
+// 1. git 依赖必须钉到具体 commit，不能是 #develop 这种浮动分支
+// 2. package-lock.json 根部的 spec 要和 package.json 完全一致，否则 npm ci 直接报错
+// 3. lock 里的 resolved 不能是 git+ssh，否则 CI 没有 SSH 密钥克隆不下来
 const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const lockPath = path.join(root, 'package-lock.json');
-const vendorPkg = path.join(root, 'vendor', 'scratch-vm', 'package.json');
-const spec = String((pkg.dependencies || {})['scratch-vm'] || '');
-const useVendor = spec.startsWith('file:');
+const deps = pkg.dependencies || {};
+const spec = String(deps['scratch-vm'] || '');
 const bad = [];
 const tips = [];
+const gitDeps = Object.keys(deps).filter(k => String(deps[k]).startsWith('github:') || String(deps[k]).startsWith('git+'));
 
-if (useVendor && !fs.existsSync(vendorPkg)) {
-    bad.push(`package.json 依赖 ${spec}，但 vendor/scratch-vm/package.json 不存在`);
-    tips.push('把本机可用的 vendor/scratch-vm 提交进仓库（.gitignore 已放开），或改回锁定 commit 的 git 依赖');
+for (const name of gitDeps) {
+    const value = String(deps[name]);
+    if (!/#[0-9a-f]{7,40}$/i.test(value)) {
+        bad.push(`${name} 指向浮动引用 ${value}，每次安装结果可能不同`);
+        tips.push(`${name} 改成 #<commit>，再把 package-lock.json 一并更新`);
+    }
 }
 
-if (fs.existsSync(lockPath)) {
-    const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-    const entry = (lock.packages || {})['node_modules/scratch-vm'];
-    if (!entry) {
-        bad.push('package-lock.json 里没有 node_modules/scratch-vm 记录');
-        tips.push('在装得上的机器上跑 npm install，把新 lock 一起提交');
-    } else {
-        const resolved = String(entry.resolved || '');
-        if (useVendor && resolved.includes('github')) {
-            bad.push(`package.json 是 file: 依赖，package-lock.json 却指向 ${resolved}`);
-            tips.push('两者必须一致：npm ci 会以此报错，先 npm install 重新生成 lock 再提交');
-        }
-        if (resolved.startsWith('git+ssh')) {
-            bad.push(`resolved 用了 git+ssh，CI 没有 SSH 密钥：${resolved}`);
-            tips.push('换成 git+https 形式的 resolved，或改成 registry 上的固定版本');
-        }
-    }
-} else {
+if (!fs.existsSync(lockPath)) {
     bad.push('缺少 package-lock.json');
     tips.push('提交 lock，保证别的机器装出同一套依赖');
+} else {
+    const raw = fs.readFileSync(lockPath, 'utf8');
+    const lock = JSON.parse(raw);
+    const lockRootSpec = String((((lock.packages || {})[''] || {}).dependencies || {})['scratch-vm'] || '');
+    if (lockRootSpec !== spec) {
+        bad.push(`package.json 的 scratch-vm 是 ${spec}，lock 根部却是 ${lockRootSpec || '(空)'}`);
+        tips.push('两处必须逐字一致：npm ci 以此校验，改完跑一次 npm install 让 lock 跟上');
+    }
+    const ssh = (raw.match(/git\+ssh:\/\//g) || []).length;
+    if (ssh > 0) {
+        bad.push(`package-lock.json 里还有 ${ssh} 处 git+ssh 地址，CI 没有 SSH 密钥`);
+        tips.push('把 git+ssh://git@github.com/ 换成 git+https://github.com/');
+    }
+    const entry = ((lock.packages || {})['node_modules/scratch-vm']) || {};
+    if (entry.version && spec.includes('#') && !String(entry.resolved || '').includes(spec.split('#')[1])) {
+        bad.push(`lock 里 scratch-vm 解析到 ${entry.resolved || '(空)'}，和 package.json 钉的 commit 不一致`);
+    }
 }
 
 if (bad.length === 0) {
-    console.log(`[check-setup] OK：scratch-vm 来源 ${spec || '(未声明)'}，vendor 就位`);
+    console.log(`[check-setup] OK：git 依赖 ${gitDeps.length} 个均已钉住，lock 与 package.json 一致`);
     process.exit(0);
 }
 
