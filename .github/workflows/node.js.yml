@@ -17,6 +17,8 @@ jobs:
       with:
         node-version: 26
         cache: npm
+    - name: Check setup
+      run: node scripts/check-setup.js
     - run: npm ci
     - run: npm run test:lint
     - run: npm run webpack

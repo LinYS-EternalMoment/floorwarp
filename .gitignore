@@ -12,11 +12,15 @@ npm-*
 # Build
 /build
 /dist
-/vendor
 *.bak
 /dist-build.log
 /webpack-build.log
 /.opt-in
+
+# vendor/scratch-vm 必须入库：package.json 里是 file:vendor/scratch-vm，
+# 不提交就装不上（见 docs/SETUP.md）。只忽略它自带的依赖与嵌套仓库。
+/vendor/scratch-vm/node_modules
+/vendor/scratch-vm/.git
 
 # Generated translation files
 /translations
