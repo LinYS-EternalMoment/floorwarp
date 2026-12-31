@@ -15,6 +15,11 @@ const messages = defineMessages({
         defaultMessage: 'Copy and paste a Scratch project link here!',
         description: 'Project ID input tooltip',
         id: 'tw.input.tooltip'
+    },
+    placeholder: {
+        defaultMessage: '项目 ID，回车打开',
+        description: 'Placeholder for the project ID input',
+        id: 'tw.input.placeholder'
     }
 });
 
@@ -97,7 +102,10 @@ class ProjectInput extends React.Component {
                     ref={this.inputRef}
                     spellCheck="false"
                     type="text"
-                    value={`${PROJECT_BASE}${projectId}`}
+                    inputMode="numeric"
+                    placeholder={this.props.intl.formatMessage(messages.placeholder)}
+                    title={`${PROJECT_BASE}${projectId}`}
+                    value={projectId}
                     className={styles.input}
                     onKeyDown={this.handleKeyDown}
                     onChange={this.handleChange}

@@ -49,7 +49,12 @@ import styles from './interface.css';
 const isInvalidEmbed = window.parent !== window;
 
 const handleClickAddonSettings = addonId => {
-    // addonId might be a string of the addon to focus on, undefined, or an event (treat like undefined)
+    // FloorWarp: open the built-in extension hub instead of the TurboWarp addons web page
+    if (window.__fwHubAvailable) {
+        window.dispatchEvent(new CustomEvent('fw:open-extension-hub'));
+        return;
+    }
+    // fallback for standalone builds without the FloorWarp shell
     const path = process.env.ROUTING_STYLE === 'wildcard' ? 'addons' : 'addons.html';
     const url = `${process.env.ROOT}${path}${typeof addonId === 'string' ? `#${addonId}` : ''}`;
     window.open(url);

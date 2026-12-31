@@ -203,6 +203,15 @@ const GodotShell = props => {
     };
 
     React.useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+    React.useEffect(() => {
+        const openHub = () => setHubOpen(true);
+        window.__fwHubAvailable = true;
+        window.addEventListener('fw:open-extension-hub', openHub);
+        return () => {
+            window.__fwHubAvailable = false;
+            window.removeEventListener('fw:open-extension-hub', openHub);
+        };
+    }, []);
 
     React.useEffect(() => {
         const timer = window.setTimeout(() => {

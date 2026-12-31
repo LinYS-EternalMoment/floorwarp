@@ -174,22 +174,34 @@
 }
 
 .toolbar {
-    width: 46px;
+    width: 56px;
     background: var(--fw-panel-2);
     border-right: 1px solid var(--fw-border);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 8px 4px;
+    gap: 6px;
+    padding: 10px 6px 18px;
     flex-shrink: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+.toolbar::-webkit-scrollbar {
+    width: 8px;
+}
+
+.toolbar::-webkit-scrollbar-thumb {
+    background: var(--fw-border);
+    border-radius: 8px;
 }
 
 .toolBtn {
-    width: 36px;
-    height: 34px;
-    border-radius: 7px;
+    width: 40px;
+    height: 38px;
+    border-radius: 8px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--fw-muted);
@@ -207,6 +219,21 @@
     color: var(--fw-accent-strong);
 }
 
+.toolBtn:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+}
+
+.toolBtn:disabled:hover {
+    background: transparent;
+    color: var(--fw-muted);
+}
+
+.toolBtn:focus-visible {
+    outline: 2px solid var(--fw-accent);
+    outline-offset: 1px;
+}
+
 .toolBtnActive {
     background: var(--fw-accent);
     color: #ffffff;
@@ -219,8 +246,18 @@
 }
 
 .toolBtnLabel {
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1;
+    letter-spacing: 0.2px;
+}
+
+.toolBadge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--fw-accent-soft);
+    color: var(--fw-accent-strong);
+    font-weight: 600;
+    letter-spacing: 0.3px;
 }
 
 .toolDivider {

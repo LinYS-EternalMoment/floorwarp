@@ -194,6 +194,15 @@ const VSCodeShell = props => {
     };
 
     React.useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+    React.useEffect(() => {
+        const openHub = () => setHubOpen(true);
+        window.__fwHubAvailable = true;
+        window.addEventListener('fw:open-extension-hub', openHub);
+        return () => {
+            window.__fwHubAvailable = false;
+            window.removeEventListener('fw:open-extension-hub', openHub);
+        };
+    }, []);
 
     useVmEvents(vm, ['targetsUpdate', 'FLOORWARP_UPDATE', 'PROJECT_RUN_START', 'PROJECT_RUN_STOP']);
 

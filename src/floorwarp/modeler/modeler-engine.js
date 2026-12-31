@@ -615,6 +615,16 @@ export default class ModelerEngine {
 
     updateGizmo () {
         this.positionPivot();
+        // 有对象被手柄接管时，把地面坐标轴压淡，避免和移动轴/旋转环糊在一起
+        const attached = !!this.transform.object;
+        if (this.axes) {
+            this.axes.traverse(node => {
+                if (node.material) {
+                    node.material.transparent = true;
+                    node.material.opacity = attached ? 0.22 : 1;
+                }
+            });
+        }
     }
 
     setTransformMode (mode) {

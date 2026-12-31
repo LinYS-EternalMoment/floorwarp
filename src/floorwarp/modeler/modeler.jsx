@@ -1066,7 +1066,7 @@ export default class FloorWarpModeler extends React.Component {
     render () {
         const {
             model, modelCount, modelIndex, mode, selectMode, shading,
-            selection, panelTab, canUndo, canRedo, savedFlash
+            selection, panelTab, canUndo, canRedo, savedFlash, transformMode
         } = this.state;
         if (!model) {
             return (
@@ -1081,6 +1081,8 @@ export default class FloorWarpModeler extends React.Component {
         const stats = object ? computeStats(object) : null;
         const selectionCount = selection.vertices.length + selection.edges.length + selection.faces.length;
         const editMode = mode === 'edit';
+        const hasFace = selection.faces.length > 0;
+        const hasAnySelection = selectionCount > 0;
 
         return (
             <div className={styles.modeler} data-fw-surface="modeler">
@@ -1205,36 +1207,36 @@ export default class FloorWarpModeler extends React.Component {
                         <div className={styles.toolDivider} />
                         <button
                             className={styles.toolBtn}
-                            disabled={!editMode}
-                            title="挤出 (E)"
+                            disabled={!editMode || !hasFace}
+                            title={hasFace ? '挤出所选面 (E)' : '挤出需要先选中至少一个面'}
                             type="button"
                             onClick={() => this.extrude()}
                         ><span className={styles.toolBtnLabel}>挤出</span></button>
                         <button
                             className={styles.toolBtn}
-                            disabled={!editMode}
-                            title="细分所选面"
+                            disabled={!editMode || !hasFace}
+                            title={hasFace ? '细分所选面' : '细分需要先选中至少一个面'}
                             type="button"
                             onClick={() => this.subdivide()}
                         ><span className={styles.toolBtnLabel}>细分</span></button>
                         <button
                             className={styles.toolBtn}
-                            disabled={!editMode}
-                            title="翻转法线"
+                            disabled={!editMode || !hasFace}
+                            title={hasFace ? '翻转所选面的法线' : '翻转需要先选中至少一个面'}
                             type="button"
                             onClick={() => this.flipNormals()}
                         ><span className={styles.toolBtnLabel}>翻转</span></button>
                         <button
                             className={styles.toolBtn}
-                            disabled={!editMode}
-                            title="删除所选 (X)"
+                            disabled={!editMode || !hasAnySelection}
+                            title={hasAnySelection ? '删除所选 (X)' : '删除需要先选中顶点 / 边 / 面'}
                             type="button"
                             onClick={() => this.deleteSelectedElements()}
                         ><span className={styles.toolBtnLabel}>删除</span></button>
                         <button
                             className={styles.toolBtn}
                             disabled={!editMode}
-                            title="全选 (A)"
+                            title="全选当前物体的所有元素 (A)"
                             type="button"
                             onClick={() => this.selectAll()}
                         ><span className={styles.toolBtnLabel}>全选</span></button>
@@ -1274,14 +1276,14 @@ export default class FloorWarpModeler extends React.Component {
                         </div>
                         <div className={styles.statusbar}>
                             <div className={styles.helpKeys}>
+                                <span className={styles.toolBadge}>
+                                    {transformMode === 'rotate' ? '旋转' : (transformMode === 'scale' ? '缩放' : '移动')}
+                                </span>
                                 <span><b>左键拖动</b> 旋转视角</span>
-                                <span><b>右键 / Shift+左键</b> 平移</span>
+                                <span><b>右键</b> 平移</span>
                                 <span><b>滚轮</b> 缩放</span>
-                                <span><b>左键点击</b> 选择</span>
                                 <span><b>Tab</b> 模式</span>
-                                <span><b>G/R/S</b> 移动/旋转/缩放</span>
-                                <span><b>E</b> 挤出</span>
-                                <span><b>Ctrl+Z</b> 撤销</span>
+                                <span><b>G/R/S</b> 工具</span>
                             </div>
                             <div>
                                 {stats ? `顶点 ${stats.vertices} · 边 ${stats.edges} · 面 ${stats.faces}` : '空模型'}

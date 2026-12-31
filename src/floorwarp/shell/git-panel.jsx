@@ -48,6 +48,7 @@ const GitPanel = ({vm}) => {
     const [busy, setBusy] = React.useState(false);
     const [notice, setNotice] = React.useState(null);
     const [diff, setDiff] = React.useState({file: '', text: ''});
+    const [slow, setSlow] = React.useState(false);
 
     const refresh = React.useCallback(async () => {
         if (!git) return;
@@ -61,7 +62,16 @@ const GitPanel = ({vm}) => {
 
     React.useEffect(() => {
         refresh();
+        const timer = setTimeout(() => setSlow(true), 6000);
+        return () => clearTimeout(timer);
     }, [refresh]);
+
+    const retryRead = () => {
+        setSlow(false);
+        setNotice(null);
+        refresh();
+        setTimeout(() => setSlow(true), 6000);
+    };
 
     const applyState = res => {
         if (res && res.state) setState(res.state);
@@ -224,10 +234,38 @@ const GitPanel = ({vm}) => {
     }
 
     if (!state) {
+        if (slow) {
+            return (
+                <div className={styles.gitPanel}>
+                    <div className={styles.gitEmptyState}>
+                        <div className={styles.gitEmptyTitle}>没读到版本仓库</div>
+                        <div className={styles.gitEmptyText}>
+                            桌面版的 Git 服务在规定时间内没有回应。可能是项目还没初始化仓库，
+                            也可能是本机 Git 响应慢。可以先重试，或直接在这里初始化。
+                        </div>
+                        <div className={styles.gitActions}>
+                            <button
+                                className={styles.gitPrimaryBtn}
+                                onClick={retryRead}
+                            >
+                                重试读取
+                            </button>
+                            <button
+                                className={styles.gitRestoreBtn}
+                                onClick={handleInit}
+                            >
+                                初始化仓库
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
         return (
             <div className={styles.gitPanel}>
                 <div className={styles.gitEmptyState}>
                     <div className={styles.gitEmptyText}>正在读取版本仓库…</div>
+                    <div className={styles.gitHint}>首次读取通常要一两秒。</div>
                 </div>
             </div>
         );

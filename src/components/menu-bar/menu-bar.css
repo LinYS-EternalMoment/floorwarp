@@ -106,9 +106,15 @@
 }
 
 .feedback-button {
-    background-color: white;
+    background-color: transparent;
+    border: 0;
+    box-shadow: none;
     color: inherit;
     height: 34px;
+}
+
+.feedback-link:hover .feedback-button {
+    background-color: $ui-black-transparent;
 }
 
 .divider {

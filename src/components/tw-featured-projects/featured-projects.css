@@ -43,3 +43,66 @@
 .footer {
     
 }
+
+.fallback {
+    height: 155px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid $ui-black-transparent;
+    background-color: $ui-modal-background;
+    font-size: 12px;
+    overflow: hidden;
+}
+
+.fallback-title {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.fallback-text {
+    line-height: 1.5;
+    opacity: 0.8;
+}
+
+.fallback-row {
+    display: flex;
+    gap: 6px;
+}
+
+.fallback-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.fallback-btn {
+    flex: 0 0 auto;
+    padding: 4px 12px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background-color: rgba(133, 92, 214, 0.9);
+    color: white;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.fallback-btn:hover {
+    background-color: rgba(133, 92, 214, 1);
+}
+
+.link-btn {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: inherit;
+}
