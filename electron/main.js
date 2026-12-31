@@ -269,21 +269,31 @@ const registerAssociation = async () => {
     return {supported: true, registered: true, ok: true, exe, message: '已添加「打开方式：FloorWarp」'};
 };
 
-/** 首次运行自动注册关联：装了就能双击 sb3，不用再点任何按钮 */
+/** 首次运行询问是否注册 .sb3 关联，不静默改写系统默认打开方式 */
 const autoRegisterAssociation = async () => {
     if (process.platform !== 'win32' || !app.isPackaged) return null;
-    const flag = path.join(app.getPath('userData'), 'assoc-done');
-    if (fs.existsSync(flag)) return null;
+    const flag = path.join(app.getPath('userData'), 'assoc-choice');
     const exe = associationExe();
     // 便携版运行时会解压到临时目录，指向那里的关联一重启就失效
     if (/[\\/]Temp[\\/]/i.test(exe)) return null;
     const state = await readAssociationState();
     if (state.registered) {
-        fs.writeFileSync(flag, 'pre-existing');
+        fs.writeFileSync(flag, 'yes');
         return state;
     }
+    if (fs.existsSync(flag)) return null;
+    const choice = await dialog.showMessageBox({
+        type: 'question',
+        buttons: ['交给 FloorWarp', '保持现状'],
+        defaultId: 0,
+        cancelId: 1,
+        title: '文件关联',
+        message: '是否把 .sb3 项目文件默认交给 FloorWarp 打开？',
+        detail: '之后也可以在设置里重新配置。'
+    });
+    fs.writeFileSync(flag, choice.response === 0 ? 'yes' : 'no');
+    if (choice.response !== 0) return null;
     const res = await registerAssociation();
-    if (res.ok) fs.writeFileSync(flag, 'registered');
     return res;
 };
 
@@ -586,6 +596,11 @@ const registerTerminalHandlers = () => {
         const {command, cwd} = payload || {};
         const text = String(command || '').trim();
         if (!text) return {ok: false, message: '命令为空'};
+        if (readSettings().terminalEnabled === false) {
+            return {ok: false, message: '终端命令已在设置中关闭'};
+        }
+        if (text.length > 2000) return {ok: false, message: '命令过长（上限 2000 字符）'};
+        if (termProcesses.size >= 4) return {ok: false, message: '同时运行的终端命令已达 4 条上限，请先结束'};
         const workdir = cwd && fs.existsSync(cwd) ? cwd : defaultTermCwd();
         const cdMatch = text.match(/^cd(?:\s+(.+))?$/i);
         if (cdMatch) {

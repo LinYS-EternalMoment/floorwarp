@@ -7,8 +7,8 @@ import StudioView from '../tw-studioview/studioview.jsx';
 import styles from './featured-projects.css';
 import {setProjectId} from '../../lib/tw-navigation-utils.js';
 import classNames from 'classnames';
+import {COMMUNITY_URL} from '../../lib/brand.js';
 
-const COMMUNITY_URL = 'https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe';
 const LOAD_TIMEOUT = 8000;
 
 class FeaturedProjects extends React.Component {

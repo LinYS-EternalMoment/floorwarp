@@ -1,9 +1,7 @@
 import React from 'react';
 import {MenuItem} from '../menu/menu.jsx';
 import styles from './settings-menu.css';
-
-// 社区站点地址（换域名时只改这里）
-const COMMUNITY_URL = 'https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe';
+import {COMMUNITY_URL} from '../../lib/brand.js';
 
 const openCommunity = () => {
     // 主进程的 setWindowOpenHandler 会把外链交给系统浏览器
