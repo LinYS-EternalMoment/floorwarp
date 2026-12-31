@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FloorWarp-Homepage</title>
+<meta name="description" content="FloorWarp 是 Windows 桌面上的 3D 积木编辑器：2D 画布与 3D 视口并排，父子场景树、检查器、多标签页与机器码多版本并行。">
+<meta name="keywords" content="FloorWarp,3D 积木编辑器,3D 编辑器,TurboWarp,Scratch,Godot">
+<meta name="theme-color" content="#0b0713">
+<meta property="og:title" content="FloorWarp-Homepage">
+<meta property="og:site_name" content="FloorWarp-Homepage">
+<meta property="og:description" content="Windows 桌面上的 3D 积木编辑器。">
+<meta property="og:image" content="assets/icon.png">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<style>
+  :root{
+    --bg:#0b0713;
+    --bg-grad:linear-gradient(170deg,#0a0714 0%,#170e2c 46%,#08070e 100%);
+    --panel:rgba(24,17,40,.72);
+    --line:rgba(167,139,250,.18);
+    --violet:#8b5cf6;
+    --violet-l:#a78bfa;
+    --text:#f2eefb;
+    --dim:#b3a9cf;
+    --faint:#867da6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:"Inter","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    background:var(--bg-grad);background-attachment:fixed;color:var(--text);
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(52rem 34rem at 50% -6%,rgba(139,92,246,.30),transparent 70%),
+      radial-gradient(34rem 26rem at 88% 22%,rgba(99,102,241,.16),transparent 72%),
+      radial-gradient(30rem 22rem at 6% 72%,rgba(139,92,246,.14),transparent 72%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.35;
+    background-image:linear-gradient(rgba(167,139,250,.055) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(167,139,250,.055) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(circle at 50% 30%,#000,transparent 76%);
+    -webkit-mask-image:radial-gradient(circle at 50% 30%,#000,transparent 76%);
+  }
+
+
+  /* ===== 加载页（保留原样） ===== */
+  .splash{
+    position:fixed;inset:0;z-index:100;
+    display:flex;align-items:center;justify-content:center;background:#0b0713;
+    transition:opacity .55s ease,visibility .55s;
+  }
+  .splash::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(50rem 34rem at 50% 34%,rgba(139,92,246,.28),transparent 70%),
+      radial-gradient(30rem 24rem at 82% 88%,rgba(99,102,241,.14),transparent 72%);
+  }
+  .splash::after{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.4;
+    background-image:linear-gradient(rgba(167,139,250,.06) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(167,139,250,.06) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(circle at 50% 45%,#000,transparent 78%);
+    -webkit-mask-image:radial-gradient(circle at 50% 45%,#000,transparent 78%);
+  }
+  .splash .hero{
+    position:relative;z-index:1;text-align:center;padding:24px;
+    animation:rise .9s cubic-bezier(.2,.7,.2,1) both;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .splash .logo{
+    width:112px;height:112px;display:block;margin:0 auto;border-radius:26px;
+    box-shadow:0 18px 60px rgba(139,92,246,.45),0 0 0 1px rgba(167,139,250,.22);
+    animation:glow 4.5s ease-in-out infinite;
+  }
+  @keyframes glow{
+    0%,100%{box-shadow:0 18px 60px rgba(139,92,246,.4),0 0 0 1px rgba(167,139,250,.22)}
+    50%{box-shadow:0 18px 76px rgba(139,92,246,.62),0 0 0 1px rgba(167,139,250,.34)}
+  }
+  .splash .word{
+    margin-top:30px;font-size:clamp(34px,6vw,58px);font-weight:800;letter-spacing:.02em;
+    background:linear-gradient(180deg,#fff,#c9b8ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .splash .tag3d{
+    margin-top:12px;font-size:13px;letter-spacing:.34em;color:#8d81b5;font-weight:700;
+  }
+  body.ready .splash{opacity:0;visibility:hidden}
+
+  /* ===== 正文 ===== */
+  .page{position:relative;z-index:1;opacity:0;transition:opacity .6s ease .05s}
+  body.ready .page{opacity:1}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 24px}
+
+  header.top{
+    position:sticky;top:0;z-index:20;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    background:rgba(11,7,19,.72);border-bottom:1px solid var(--line);
+  }
+  .top-in{display:flex;align-items:center;gap:12px;height:62px}
+  .top-in img{width:28px;height:28px;border-radius:8px}
+  .top-in .name{font-size:16px;font-weight:800;letter-spacing:.01em}
+  .top-in .ver{
+    font-size:12px;color:var(--violet-l);padding:3px 8px;border-radius:7px;
+    background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.28);
+    font-variant-numeric:tabular-nums;font-weight:700;
+  }
+  .top-in nav{margin-left:auto;display:flex;gap:6px}
+  .top-in nav a{
+    color:var(--dim);text-decoration:none;font-size:13.5px;padding:8px 14px;border-radius:9px;
+    transition:color .2s,background .2s;
+  }
+  .top-in nav a:hover{color:var(--text);background:rgba(139,92,246,.12)}
+
+  .hero2{padding:84px 0 52px;text-align:center}
+  .pill{
+    display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--violet-l);
+    padding:7px 15px;border-radius:999px;
+    background:rgba(139,92,246,.10);border:1px solid rgba(139,92,246,.3);
+  }
+  .pill i{width:6px;height:6px;border-radius:50%;background:#7cf3a0;display:block;
+    box-shadow:0 0 8px rgba(124,243,160,.9)}
+  .hero2 h1{
+    margin-top:24px;font-size:clamp(34px,6vw,62px);line-height:1.12;font-weight:850;
+    letter-spacing:-.015em;
+    background:linear-gradient(180deg,#fff 18%,#bfa9ff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .hero2 p.lead{
+    margin:24px auto 0;max-width:660px;font-size:16.5px;line-height:1.9;color:var(--dim);
+  }
+  .hero2 p.lead strong{color:var(--text);font-weight:700}
+  .hero2 .btns{display:flex;gap:12px;justify-content:center;margin-top:36px;flex-wrap:wrap}
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;text-decoration:none;
+    font-size:15px;font-weight:700;padding:13px 26px;border-radius:12px;
+    transition:transform .18s,box-shadow .25s,background .2s,border-color .2s;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{
+    color:#fff;background:linear-gradient(180deg,#9b6bff,#7c4ceb);
+    box-shadow:0 10px 30px rgba(124,76,235,.38),inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  .btn-primary:hover{box-shadow:0 14px 38px rgba(124,76,235,.52)}
+  .btn-ghost{color:var(--text);background:rgba(255,255,255,.04);border:1px solid rgba(167,139,250,.26)}
+
+  section.blk{padding:52px 0}
+  .blk-h{text-align:center;margin-bottom:34px}
+  .blk-h h2{font-size:clamp(23px,3.4vw,32px);font-weight:800;letter-spacing:-.01em}
+  .blk-h p{margin:14px auto 0;font-size:15px;line-height:1.8;color:var(--faint);max-width:620px}
+
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .card{
+    padding:24px 22px;border-radius:16px;background:var(--panel);border:1px solid var(--line);
+    transition:transform .22s,border-color .22s,background .22s;
+    backdrop-filter:blur(8px);
+  }
+  .card:hover{transform:translateY(-3px);border-color:rgba(167,139,250,.36);background:rgba(32,23,52,.86)}
+  .card .ic{
+    width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.3);
+    color:var(--violet-l);margin-bottom:15px;
+  }
+  .card .ic svg{width:20px;height:20px;display:block}
+  .card h3{font-size:15.5px;font-weight:700}
+  .card p{margin-top:9px;font-size:14px;line-height:1.75;color:var(--faint)}
+
+  .about{
+    padding:30px 28px;border-radius:18px;
+    background:linear-gradient(180deg,rgba(30,21,50,.76),rgba(18,13,30,.62));
+    border:1px solid var(--line);
+  }
+  .about p{font-size:15px;line-height:1.95;color:var(--dim)}
+  .about p + p{margin-top:15px}
+  .about b{color:var(--text);font-weight:700}
+
+  .entries{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .entry{
+    display:block;text-decoration:none;color:inherit;position:relative;overflow:hidden;
+    padding:30px 26px;border-radius:18px;background:var(--panel);border:1px solid var(--line);
+    transition:transform .22s,border-color .22s,box-shadow .28s;
+  }
+  .entry:hover{transform:translateY(-3px);border-color:rgba(167,139,250,.42);box-shadow:0 16px 44px rgba(0,0,0,.32)}
+  .entry h3{font-size:22px;font-weight:800}
+  .entry p{margin-top:11px;font-size:14px;line-height:1.8;color:var(--faint);max-width:88%}
+  .entry .go{margin-top:22px;display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;color:var(--violet-l)}
+  .entry .glow{
+    position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;
+    background:radial-gradient(circle,rgba(139,92,246,.34),transparent 68%);opacity:.7;transition:opacity .25s;
+  }
+  .entry:hover .glow{opacity:1}
+
+  footer{
+    margin-top:48px;padding:30px 0 44px;border-top:1px solid var(--line);
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--faint);font-size:13px;
+  }
+  footer img{width:22px;height:22px;border-radius:6px}
+  footer .right{margin-left:auto;display:flex;gap:18px}
+  footer .right a{color:var(--faint);text-decoration:none;transition:color .2s}
+  footer .right a:hover{color:var(--violet-l)}
+  footer .right a.src{color:var(--violet-l)}
+  footer .license{width:100%;margin-top:6px;font-size:12px;color:var(--faint);line-height:1.7}
+  footer .license a{color:var(--violet-l);text-decoration:none}
+  footer .license a:hover{text-decoration:underline}
+
+  @media (max-width:860px){
+    .grid{grid-template-columns:1fr 1fr}
+    .entries{grid-template-columns:1fr}
+    .hero2{padding:60px 0 40px}
+    .top-in nav a{padding:7px 10px;font-size:12.5px}
+  }
+  @media (max-width:560px){
+    .hero2 h1{font-size:31px;line-height:1.28}
+    .hero2 p.lead{font-size:15px}
+    .grid{grid-template-columns:1fr}
+    .about{padding:24px 20px}
+    .entry p{max-width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .splash .hero,.splash .logo{animation:none}
+  }
+  /* ===== 浅色模式：紫 + 白渐变 ===== */
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#fbf9ff;
+      --bg-grad:linear-gradient(170deg,#f8f3ff 0%,#ffffff 50%,#f2e9ff 100%);
+      --panel:rgba(255,255,255,.8);
+      --line:rgba(109,64,214,.16);
+      --text:#1b1530;
+      --dim:#544c78;
+      --faint:#877fa6;
+    }
+    body::before{
+      background:
+        radial-gradient(52rem 34rem at 50% -6%,rgba(139,92,246,.20),transparent 70%),
+        radial-gradient(34rem 26rem at 88% 22%,rgba(139,92,246,.12),transparent 72%),
+        radial-gradient(30rem 22rem at 6% 72%,rgba(139,92,246,.10),transparent 72%);
+    }
+    body::after{
+      background-image:linear-gradient(rgba(109,64,214,.05) 1px,transparent 1px),
+                       linear-gradient(90deg,rgba(109,64,214,.05) 1px,transparent 1px);
+    }
+    header.top{background:rgba(253,251,255,.82)}
+    .page{color:#1b1530}
+    .btn-ghost{background:rgba(139,92,246,.07);border-color:rgba(109,64,214,.24)}
+    .btn-ghost:hover{background:rgba(139,92,246,.13)}
+    .hero2 h1{background-image:linear-gradient(180deg,#241a44 10%,#5b3fa8)}
+    .card:hover{background:rgba(255,255,255,.95)}
+    .about{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(248,243,255,.8))}
+    .card .ic svg circle{fill:#ffffff}
+  }
+
+  /* 社区登录态：右上角显示当前账号 */
+    border-radius:11px;border:1px solid var(--violet-line,rgba(139,92,246,.28));
+    background:var(--violet-soft,rgba(139,92,246,.1));transition:background .2s,border-color .2s}
+    font-size:12px;font-weight:800;color:#fff;flex:0 0 auto}
+    text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<div class="splash" id="splash" aria-hidden="true">
+  <div class="hero">
+    <img class="logo" src="assets/icon.png" alt="FloorWarp">
+    <h1 class="word">FloorWarp</h1>
+    <div class="tag3d">3D BLOCKS</div>
+  </div>
+</div>
+
+<div class="page">
+  <header class="top">
+    <div class="wrap top-in">
+      <img src="assets/icon.png" alt="FloorWarp">
+      <span class="name">FloorWarp</span>
+      <span class="ver">v1.0.0</span>
+      <nav>
+        <a href="#about">关于</a>
+        <a href="#features">特性</a>
+        <a href="download.html">下载</a>
+        <a href="https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe">社区</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <section class="hero2">
+      <span class="pill"><i></i>Windows 桌面 · v1.0.0</span>
+      <h1>3D，也能用积木拼出来</h1>
+      <p class="lead">FloorWarp 是 <strong>Windows 桌面上的 3D 积木编辑器</strong>——不是又一个 Scratch 换皮版。运行时沿用 TurboWarp，工作区按 Godot 重做：<strong>2D 画布与 3D 视口并排</strong>，代码、舞台、检查器同屏，一份工程全装得下。</p>
+      <div class="btns">
+        <a class="btn btn-primary" href="download.html">下载 FloorWarp</a>
+        <a class="btn btn-ghost" href="https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe">进入社区</a>
+      </div>
+    </section>
+
+    <section class="blk" id="about">
+      <div class="blk-h">
+        <h2>这是一个什么编辑器</h2>
+      </div>
+      <div class="about">
+        <p><b>一个以 3D 为中心的积木编辑器。</b>角色不止是贴在舞台上的一张图：它有位置、朝向、尺寸，也有模型与材质。3D 视口里能直接旋转、缩放、平移观察，摆好位置再切回积木写逻辑，改完立刻在舞台上跑。</p>
+        <p>它建立在 TurboWarp 之上，继承原版的高性能运行时、编译器与扩展生态，外层编辑体验整体重做：<b>三套界面</b>（TurboWarp 原版 / Godot / VS Code）共用同一条顶部菜单栏，切换不丢工程。</p>
+        <p>工程结构也不再是一排角色缩略图，而是<b>真正有父子关系的场景树</b>；选中节点就能在检查器里改坐标、朝向、图层、不透明度与积木参数。代码、2D、3D、舞台各自多标签页，<b>「保存机器码」</b>能把当前版本钉在舞台上，之后继续改代码也不影响它，多个版本可以并行跑。</p>
+      </div>
+    </section>
+
+    <section class="blk" id="features">
+      <div class="blk-h">
+        <h2>3D 之外，还补了这些</h2>
+        <p>工程管理、调试、版本追踪——一般积木编辑器缺的那几块。</p>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3.2l8 4.4v8.8l-8 4.4-8-4.4V7.6l8-4.4z"/><path d="M12 12l8-4.4M12 12v8.8M12 12L4 7.6"/></svg></div>
+          <h3>3D 视口</h3>
+          <p>模型、材质、灯光与视角都在编辑器里摆，2D 画布与 3D 视口共用同一份工程。</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="4.5" rx="1"/><rect x="3" y="17" width="6" height="4.5" rx="1"/><rect x="15" y="17" width="6" height="4.5" rx="1"/><path d="M12 7v4.5M6 17v-2.5h12V17"/></svg></div>
+          <h3>真实场景树</h3>
+          <p>角色之间有真正的父子层级，拖拽即改变归属，不再是一排平铺的缩略图。</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="15.5" cy="7" r="2.3" fill="#1c142e"/><circle cx="8" cy="12" r="2.3" fill="#1c142e"/><circle cx="17" cy="17" r="2.3" fill="#1c142e"/></svg></div>
+          <h3>属性检查器</h3>
+          <p>坐标、朝向、大小、图层、不透明度与积木参数都在一处改，改完立刻生效。</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M7.5 6.5V4.2h13v13h-2.3"/><rect x="3.2" y="7" width="13.5" height="13" rx="1.8"/><path d="M3.2 10.8h13.5"/></svg></div>
+          <h3>多标签页编辑</h3>
+          <p>代码、2D、3D、舞台各自多标签，一个标签就是一个角色或一个工作区。</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3l8 4.5-8 4.5-8-4.5L12 3z"/><path d="M4 12l8 4.5 8-4.5"/><path d="M4 16.5L12 21l8-4.5"/></svg></div>
+          <h3>机器码多版本并行</h3>
+          <p>右键「保存机器码」就把当前版本钉到舞台标签里，后续改动不影响历史版本。</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+          <h3>三套界面</h3>
+          <p>TurboWarp 原版 / Godot / VS Code，顶部菜单栏一样，操作习惯自己挑。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="blk" id="sites">
+      <div class="blk-h">
+        <h2>FloorWarp 的两个站点</h2>
+        <p>首页只做索引，正式功能都在下面。</p>
+      </div>
+      <div class="entries">
+        <a class="entry" href="download.html">
+          <div class="glow"></div>
+          <h3>FloorWarp-Download</h3>
+          <p>安装版与免解压版下载，附校验值与历史版本。</p>
+          <div class="go">前往下载 →</div>
+        </a>
+        <a class="entry" href="https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe">
+          <div class="glow"></div>
+          <h3>FloorWarp-Community</h3>
+          <p>项目展示、论坛、教程与百科，登录后就能发作品、发帖提问、写教程。</p>
+          <div class="go">前往社区 →</div>
+        </a>
+      </div>
+    </section>
+
+    <footer>
+      <img src="assets/icon.png" alt="FloorWarp">
+      <span>FloorWarp-Homepage · v1.0.0（内部构建号 4.0.1）</span>
+      <div class="right">
+        <a href="download.html">下载</a>
+        <a href="https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe">社区</a>
+        <a class="src" href="https://github.com/LinYS-EternalMoment/floorwarp" target="_blank" rel="noopener">查看源码 / GitHub</a>
+      </div>
+      <div class="license">
+        FloorWarp 以 <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GPL-3.0</a> 协议开源 · 基于 Scratch 3.0 / TurboWarp / Electron · 作者 LinYS
+      </div>
+    </footer>
+
+  </main>
+</div>
+
+<script>
+  // 加载页强制保留 1.5s；资源没加载完会停留更久，最迟 3.2s 必定进正文
+  (function () {
+    var start = Date.now();
+    var done = false;
+    function reveal() {
+      if (done) return;
+      done = true;
+      var left = Math.max(0, 1500 - (Date.now() - start));
+      setTimeout(function () {
+        document.body.classList.add('ready');
+        setTimeout(function () {
+          var s = document.getElementById('splash');
+          if (s) s.remove();
+        }, 700);
+      }, left);
+    }
+    if (document.readyState === 'complete') {
+      reveal();
+    } else {
+      window.addEventListener('load', reveal, {once: true});
+      setTimeout(reveal, 3200);
+    }
+  })();
+</script>
+</body>
+</html>
