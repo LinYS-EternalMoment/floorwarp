@@ -10,7 +10,9 @@ import FloorWarpModeler from '../modeler/modeler.jsx';
 import {isDesktop} from '../desktop.js';
 import {is3DTarget, notify} from '../engine.js';
 import {createNode, getNodeWorld, getNodes, getSpriteWorldMap, nextNodePosition, removeNodeCascade, reparentNode, saveNodes} from '../nodes.js';
-import GitPanel, {commitProject} from './git-panel.jsx';
+import UpdatePanel from './update-panel.jsx';
+import TopbarIcon from './topbar-icons.jsx';
+import {commitProject} from './git-panel.jsx';
 import {PromptDialog, useContextMenu} from './context-menu.jsx';
 import {createHistory} from './history.js';
 import ExtensionHub from './extension-hub.jsx';
@@ -20,7 +22,6 @@ import PerformancePanel from './performance.jsx';
 import {combo, useShortcuts} from './shortcuts.js';
 import TerminalPanel from './terminal.jsx';
 import ThemeToggle from './theme-toggle.jsx';
-import {ProjectTitle} from './title-bar.jsx';
 import VersionStage from './version-stage.jsx';
 import {loadVersions, removeVersion, renameVersion, saveVersion} from './versions.js';
 import WindowControls from './window-controls.jsx';
@@ -49,7 +50,7 @@ const VIEWS = [
     {id: 'modeler', label: '3D 建模'},
     {id: 'code2d', label: '代码 · 2D'},
     {id: 'code3d', label: '代码 · 3D'},
-    {id: 'vcs', label: '版本控制'},
+    {id: 'vcs', label: '热更新'},
     {id: 'stage', label: '舞台'},
     {id: 'store', label: '扩展'}
 ];
@@ -662,51 +663,50 @@ const VSCodeShell = props => {
                     <span className={styles.vsBrandName}>FloorWarp</span>
                 </div>
                 <span className={styles.titleDivider} />
-                <ProjectTitle />
                 <span className={styles.vsTitleSpacer} />
                 <button
                     className={classNames(styles.vsRunBtn, running && styles.vsRunBtnRunning)}
                     title="运行项目（空格）"
                     type="button"
                     onClick={handleRun}
-                >▶</button>
-                <button className={styles.vsStopBtn} title="停止项目" type="button" onClick={handleStop}>⏹</button>
+                ><TopbarIcon name="play" /></button>
+                <button className={styles.vsStopBtn} title="停止项目" type="button" onClick={handleStop}><TopbarIcon name="stop" /></button>
                 <button
                     className={styles.vsSwitchBtn}
                     title="命令面板（Ctrl+K）"
                     type="button"
                     onClick={() => setCommandOpen(true)}
-                >⌘</button>
+                ><TopbarIcon name="command" /></button>
                 <button
                     className={styles.vsSwitchBtn}
                     title="键盘快捷键速查（F1）"
                     type="button"
                     onClick={() => setHelpOpen(true)}
-                >?</button>
+                ><TopbarIcon name="help" /></button>
                 <button
                     className={styles.vsSwitchBtn}
                     title="设置中心（Ctrl+Shift+P）"
                     type="button"
                     onClick={() => setPerfOpen(true)}
-                >⚡</button>
+                ><TopbarIcon name="settings" /></button>
                 <button
                     className={styles.vsSwitchBtn}
                     title="扩展中心（Ctrl+E）"
                     type="button"
                     onClick={() => setHubOpen(true)}
-                >⧉</button>
+                ><TopbarIcon name="extensions" /></button>
                 <button
                     className={styles.vsSwitchBtn}
                     title="终端（F2）"
                     type="button"
                     onClick={() => setTerminalOpen(true)}
-                >▸</button>
+                ><TopbarIcon name="terminal" /></button>
                 <button
                     className={styles.vsSwitchBtn}
                     title="返回模式选择"
                     type="button"
                     onClick={leaveMode}
-                >⇄</button>
+                ><TopbarIcon name="switch" /></button>
                 <ThemeToggle />
                 <WindowControls />
             </div>
@@ -887,7 +887,7 @@ const VSCodeShell = props => {
                                     title="把当前代码保存成机器码版本"
                                     type="button"
                                     onClick={handleSaveMachine}
-                                >⧉</button>
+                                ><TopbarIcon name="extensions" /></button>
                             </div>
                             <div className={styles.vsCodeBar}>
                                 <div className={styles.segmented}>
@@ -988,19 +988,19 @@ const VSCodeShell = props => {
                                             title="运行项目"
                                             type="button"
                                             onClick={handleRun}
-                                        >▶</button>
+                                        ><TopbarIcon name="play" /></button>
                                         <button
                                             className={styles.stageFullBtn}
                                             title="停止项目"
                                             type="button"
                                             onClick={handleStop}
-                                        >⏹</button>
+                                        ><TopbarIcon name="stop" /></button>
                                         <button
                                             className={styles.stageFullBtn}
                                             title="保存机器码（新建版本标签）"
                                             type="button"
                                             onClick={handleSaveMachine}
-                                        >⧉</button>
+                                        ><TopbarIcon name="extensions" /></button>
                                         {running ? <span className={styles.stageFullTag}>运行中</span> : null}
                                     </div>
                                 </div>
@@ -1013,7 +1013,7 @@ const VSCodeShell = props => {
                         ) : null}
                         {activeView === 'vcs' ? (
                             <div className={styles.vsViewFill}>
-                                <GitPanel vm={vm} />
+                                <UpdatePanel />
                             </div>
                         ) : null}
                     </div>

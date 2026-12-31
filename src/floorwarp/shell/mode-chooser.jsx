@@ -5,7 +5,7 @@ import React from 'react';
 import {MODE_INFO, getLastUiMode} from './ui-mode.js';
 import ThemeToggle from './theme-toggle.jsx';
 import WindowControls from './window-controls.jsx';
-import {desktopProjects, isDesktop} from '../desktop.js';
+import {isDesktop} from '../desktop.js';
 import styles from './shell.css';
 
 const Logo = () => (
@@ -139,16 +139,6 @@ const MODE_MOCKS = {
 
 const ModeChooser = ({onChoose}) => {
     const lastMode = getLastUiMode();
-    const [assoc, setAssoc] = React.useState(null);
-    const projects = desktopProjects();
-    React.useEffect(() => {
-        if (!projects || !projects.assocState) return;
-        projects.assocState().then(setAssoc).catch(() => setAssoc(null));
-    }, [projects]);
-    const handleRegisterAssoc = () => {
-        if (!projects || !projects.registerAssoc) return;
-        projects.registerAssoc().then(setAssoc).catch(() => setAssoc({ok: false}));
-    };
     return (
         <div className={styles.chooser}>
             {isDesktop() ? <div className={styles.desktopDragBar} /> : null}
@@ -166,7 +156,6 @@ const ModeChooser = ({onChoose}) => {
                     </div>
                 </div>
                 <h1 className={styles.chooserTitle}>选择界面模式</h1>
-                <p className={styles.chooserSubtitle}>三种模式共用同一份项目：3D 视口、2D 画布、代码与舞台随时切换，不用重开工程。</p>
                 <div className={styles.chooserCards}>
                     {MODE_ORDER.map(id => {
                         const info = MODE_INFO[id];
@@ -196,20 +185,6 @@ const ModeChooser = ({onChoose}) => {
                         );
                     })}
                 </div>
-                {projects ? (
-                    <div className={styles.chooserFooter}>
-                        <span>
-                            {assoc && assoc.registered
-                                ? '已添加「打开方式：FloorWarp」，双击 .sb3 项目可直接打开。'
-                                : '添加「打开方式：FloorWarp」后，双击 .sb3 项目可直接打开。'}
-                        </span>
-                        <button
-                            className={styles.chooserAssocBtn}
-                            type="button"
-                            onClick={handleRegisterAssoc}
-                        >{assoc && assoc.registered ? '重新注册' : '添加打开方式'}</button>
-                    </div>
-                ) : null}
             </div>
         </div>
     );

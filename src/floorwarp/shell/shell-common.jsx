@@ -2608,14 +2608,11 @@ export class Modeler3DLanding extends React.Component {
                         <CubeGlyph size={34} />
                         <div>
                             <div className={styles.landingTitle}>3D 工作区</div>
-                            <div className={styles.landingSubtitle}>
-                                新建一个 3D 角色开始建模，或在下方打开已有的 3D 角色。
-                            </div>
                         </div>
                     </div>
                     {editing && !editing.isStage && !is3DTarget(editing) ? (
                         <div className={styles.landingNotice}>
-                            当前选中的是 2D 角色「{editing.getName()}」。选择一个 3D 角色或新建一个即可进入建模界面。
+                            当前为 2D 角色，新建或选择 3D 角色进入建模。
                         </div>
                     ) : null}
                     <div className={styles.landingSectionTitle}>新建 3D 角色（基础几何体）</div>
@@ -2656,10 +2653,9 @@ export class Modeler3DLanding extends React.Component {
                         <div className={styles.landingEmpty}>还没有 3D 角色，点击上方任意几何体创建第一个吧。</div>
                     )}
                     <div className={styles.landingImportBox}>
-                        <div className={styles.landingImportTitle}>导入 Blender / Godot 模型</div>
+                        <div className={styles.landingImportTitle}>导入 / 导出模型</div>
                         <div className={styles.landingImportText}>
-                            进入建模界面后，点击顶部工具栏的「导入模型」即可导入 <b>.glb</b> / <b>.gltf</b>（Blender、Godot 通用）
-                            或 <b>.obj</b> 模型；点击「导出 GLB」「导出 OBJ」可将模型导出给 Blender / Godot 使用。
+                            支持 <b>.glb</b> / <b>.gltf</b> / <b>.obj</b>，可导出为 GLB / OBJ。
                         </div>
                     </div>
                 </div>

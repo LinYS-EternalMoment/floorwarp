@@ -12,7 +12,9 @@ import FloorWarpModeler from '../modeler/modeler.jsx';
 import {isDesktop} from '../desktop.js';
 import {is3DTarget, notify} from '../engine.js';
 import {createNode, getNodes, saveNodes} from '../nodes.js';
-import GitPanel, {commitProject} from './git-panel.jsx';
+import UpdatePanel from './update-panel.jsx';
+import TopbarIcon from './topbar-icons.jsx';
+import {commitProject} from './git-panel.jsx';
 import {createHistory} from './history.js';
 import ExtensionHub from './extension-hub.jsx';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
@@ -20,7 +22,7 @@ import PerformancePanel from './performance.jsx';
 import {combo, useShortcuts} from './shortcuts.js';
 import TerminalPanel from './terminal.jsx';
 import ThemeToggle from './theme-toggle.jsx';
-import {BrandCube, ProjectTitle} from './title-bar.jsx';
+import {BrandCube} from './title-bar.jsx';
 import VersionStage from './version-stage.jsx';
 import {loadVersions, removeVersion, saveVersion} from './versions.js';
 import WindowControls from './window-controls.jsx';
@@ -57,7 +59,7 @@ const WORKBENCH_TABS = [
     {id: 'canvas', label: '2D 画布'},
     {id: 'modeler', label: '3D 建模'},
     {id: 'versions', label: '版本舞台'},
-    {id: 'vcs', label: '版本控制'},
+    {id: 'vcs', label: '热更新'},
     {id: 'store', label: '扩展'}
 ];
 
@@ -492,7 +494,7 @@ const TurboShell = props => {
                                     title="把当前代码保存成机器码版本"
                                     type="button"
                                     onClick={handleSaveMachine}
-                                >⧉</button>
+                                ><TopbarIcon name="extensions" /></button>
                             </div>
                             <div className={styles.stageFullView}>
                                 {current ? (
@@ -516,7 +518,7 @@ const TurboShell = props => {
             return (
                 <div className={styles.wbBody}>
                     <div className={styles.wbMain}>
-                        <GitPanel vm={vm} />
+                        <UpdatePanel />
                     </div>
                 </div>
             );
@@ -544,7 +546,6 @@ const TurboShell = props => {
                     <span className={styles.twBrandName}>FloorWarp</span>
                 </div>
                 <span className={styles.titleDivider} />
-                <ProjectTitle />
                 <span className={styles.godotTopSpacer} />
                 <div className={styles.twTopActions}>
                     <button
@@ -552,50 +553,50 @@ const TurboShell = props => {
                         title="运行项目（空格）"
                         type="button"
                         onClick={handleRun}
-                    >▶</button>
-                    <button className={styles.stopBtn} title="停止项目" type="button" onClick={handleStop}>⏹</button>
+                    ><TopbarIcon name="play" /></button>
+                    <button className={styles.stopBtn} title="停止项目" type="button" onClick={handleStop}><TopbarIcon name="stop" /></button>
                     <button
                         className={classNames(styles.switchModeBtn, workbenchOpen && styles.switchModeBtnActive)}
-                        title="工作台：2D 画布 / 3D 建模 / 版本控制 / 扩展（Ctrl+B）"
+                        title="工作台：2D 画布 / 3D 建模 / 热更新 / 扩展（Ctrl+B）"
                         type="button"
                         onClick={() => setWorkbenchOpen(open => !open)}
-                    >▦</button>
+                    ><TopbarIcon name="extensions" /></button>
                     <button
                         className={styles.switchModeBtn}
                         title="命令面板（Ctrl+K）"
                         type="button"
                         onClick={() => setCommandOpen(true)}
-                    >⌘</button>
+                    ><TopbarIcon name="command" /></button>
                     <button
                         className={styles.switchModeBtn}
                         title="键盘快捷键速查（F1）"
                         type="button"
                         onClick={() => setHelpOpen(true)}
-                    >?</button>
+                    ><TopbarIcon name="help" /></button>
                     <button
                         className={styles.switchModeBtn}
                         title="设置中心（Ctrl+Shift+P）"
                         type="button"
                         onClick={() => setPerfOpen(true)}
-                    >⚡</button>
+                    ><TopbarIcon name="settings" /></button>
                     <button
                         className={styles.switchModeBtn}
                         title="扩展中心（Ctrl+E）"
                         type="button"
                         onClick={() => setHubOpen(true)}
-                    >⧉</button>
+                    ><TopbarIcon name="extensions" /></button>
                     <button
                         className={styles.switchModeBtn}
                         title="终端（F2）"
                         type="button"
                         onClick={() => setTerminalOpen(true)}
-                    >▸</button>
+                    ><TopbarIcon name="terminal" /></button>
                     <button
                         className={styles.switchModeBtn}
                         title="返回模式选择"
                         type="button"
                         onClick={leaveMode}
-                    >⇄</button>
+                    ><TopbarIcon name="switch" /></button>
                     <ThemeToggle />
                     <WindowControls />
                 </div>

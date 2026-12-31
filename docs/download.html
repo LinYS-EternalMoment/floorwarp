@@ -237,6 +237,7 @@
   .v-ver{font-size:15px;font-weight:800;color:var(--violet-l);font-variant-numeric:tabular-nums}
   .v-date{font-size:13px;color:var(--text-faint);font-variant-numeric:tabular-nums}
   .v-note{font-size:13.5px;color:var(--text-dim);flex:1;min-width:220px}
+.v-warn{font-size:12px;font-weight:700;color:#fff;background:#e11d48;border-radius:6px;padding:2px 8px;white-space:nowrap}
   .v-dl{font-size:13px;font-weight:600;padding:7px 13px;border-radius:8px;border:1px solid var(--line-strong);color:var(--text);position:relative;overflow:hidden}
   .v-dl:hover{background:rgba(139,92,246,.12)}
   .v-row .dl-ctrl{flex-basis:100%;justify-content:flex-start;margin-top:4px}
@@ -513,8 +514,9 @@
         </div>
         <div class="v-row">
           <span class="v-ver">v1.0.0</span>
+          <span class="v-warn">非常不推荐</span>
           <span class="v-date">2026-12-30</span>
-          <span class="v-note">首个正式版本：3D 视口、父子场景树、多标签页、机器码多版本并行</span>
+          <span class="v-note">首个正式版本，存在已知问题（终端接口无鉴权、关联静默改写等），仅作历史留档，请勿下载使用</span>
           <a class="v-dl" href="https://github.com/LinYS-EternalMoment/floorwarp/releases/download/v1.0.0/FloorWarp-Setup-1.0.0.exe" data-dl data-name="FloorWarp-Setup-1.0.0.exe" data-size="134860209">安装版</a>
           <a class="v-dl" href="https://github.com/LinYS-EternalMoment/floorwarp/releases/download/v1.0.0/FloorWarp-1.0.0.exe" data-dl data-name="FloorWarp-1.0.0.exe" data-size="120755236">免解压</a>
   

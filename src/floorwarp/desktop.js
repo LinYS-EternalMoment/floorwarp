@@ -29,6 +29,12 @@ export const desktopProjects = () => {
     return bridge && bridge.isDesktop && bridge.projects ? bridge.projects : null;
 };
 
+/** 桌面版的热更新：查询状态、开关自动更新、手动检查更新 */
+export const desktopUpdater = () => {
+    const bridge = desktopBridge();
+    return bridge && bridge.isDesktop && bridge.updater ? bridge.updater : null;
+};
+
 if (typeof document !== 'undefined' && isDesktop()) {
     const apply = () => document.body.classList.add('fw-desktop');
     if (document.body) apply();
