@@ -1,2 +1,327 @@
-"use strict";(Array.isArray(self.webpackChunkfloorwarp_gui)?self.webpackChunkfloorwarp_gui:self.webpackChunkfloorwarp_gui=[]).push([[1282],{20069(e,t,n){async function o({addon:e,msg:t,console:n}){const o=await e.tab.traps.getBlockly(),s=o.Toolbox.prototype.position;o.Toolbox.prototype.position=function(){s.call(this),this.HtmlDiv&&!this.HtmlDiv._observer&&(this.HtmlDiv._observer=new ResizeObserver(()=>{this.flyout_.position()}),this.HtmlDiv._observer.observe(this.HtmlDiv))};const i=o.VerticalFlyout.prototype.position;o.VerticalFlyout.prototype.position=function(){if(i.call(this),e.self.disabled||!this.isVisible())return;var t=this.targetWorkspace_.getMetrics();if(!t)return;var n=this.toolboxPosition_===o.TOOLBOX_AT_RIGHT?t.viewWidth-3:0,s=this.parentToolbox_.HtmlDiv.offsetHeight;this.width_=this.parentToolbox_.getWidth(),this.height_=Math.max(0,t.viewHeight-s),this.setBackgroundPath_(this.width_,this.height_),this.svgGroup_.setAttribute("width",this.width_),this.svgGroup_.setAttribute("height",this.height_);var a="translate("+n+"px,"+s+"px)";o.utils.setCssTransform(this.svgGroup_,a),this.scrollbar_&&(this.scrollbar_.setOrigin(n+(this.toolboxPosition_===o.TOOLBOX_AT_RIGHT?0:this.width_-this.getWidth()),s),this.scrollbar_.resize());const r=this.svgGroup_.closest("[class*='gui_tab-panel_']");r.style.setProperty("--sa-add-extension-button-y",s-33+"px"),r.parentElement.style.setProperty("--sa-flyout-y",`${s}px`)};const a=o.VerticalFlyout.prototype.getWidth;o.VerticalFlyout.prototype.getWidth=function(){let t=a.call(this);return e.self.disabled||(t+=60),t};const r=o.Toolbox.CategoryMenu.prototype.createDom;o.Toolbox.CategoryMenu.prototype.createDom=function(){r.call(this),e.self.disabled||(this.secondTable=document.createElement("div"),this.secondTable.className="scratchCategorySecondMenu "+(this.parent_.horizontalLayout_?"scratchCategoryMenuHorizontal":"scratchCategoryMenu"),this.parentHtml_.appendChild(this.secondTable))};const l=o.Toolbox.CategoryMenu.prototype.populate;o.Toolbox.CategoryMenu.prototype.populate=function(t){if(!t)return;const n=["motion","looks","sound","events","control","sensing","operators","variables","lists","myBlocks"],s=[],i=t.cloneNode(!0);e.self.disabled||i.childNodes.forEach(e=>{"category"!==e.tagName||n.includes(e.id)||(s.push(e.cloneNode(!0)),e.remove())}),l.call(this,i);for(const e of s){const t=document.createElement("div");t.className="scratchCategoryMenuRow",this.secondTable.appendChild(t),e&&this.categories_.push(new o.Toolbox.Category(this,t,e))}e.self.disabled||(this.height_=this.table.offsetHeight+this.secondTable.offsetHeight)};const c=o.Toolbox.CategoryMenu.prototype.dispose;function d(){const t=o.getMainWorkspace(),n=t.getToolbox();if(!n)return;const s=n.categoryMenu_;s&&(s.secondTable&&!e.self.disabled||(s.dispose(),s.createDom(),n.populate_(t.options.languageTree),n.position()))}function h(){e.self.disabled?document.body.classList.remove("sa-columns-enabled"):document.body.classList.add("sa-columns-enabled")}for(o.Toolbox.CategoryMenu.prototype.dispose=function(){c.call(this),this.secondTable&&(this.secondTable.remove(),this.secondTable=null)},d(),e.self.addEventListener("disabled",d),e.self.addEventListener("reenabled",d),h(),e.self.addEventListener("disabled",h),e.self.addEventListener("reenabled",h);;){const t=await e.tab.waitForElement("[class*='gui_extension-button_']",{markAsSeen:!0,reduxEvents:["scratch-gui/mode/SET_PLAYER","fontsLoaded/SET_FONTS_LOADED","scratch-gui/locales/SELECT_LOCALE"],condition:()=>!e.tab.redux.state.scratchGui.mode.isPlayerOnly}),n=Object.assign(document.createElement("span"),{className:"sa-add-extension-label",innerText:e.tab.scratchMessage("gui.gui.addExtension")});e.tab.displayNoneWhileDisabled(n),t.appendChild(n),t.removeAttribute("title")}}n.r(t),n.d(t,{resources:()=>s}),n.dn(o);const s={"userscript.js":o,"style.css":n(77353).A}},77353(e,t,n){var o=n(31601),s=n.n(o),i=n(76314),a=n.n(i)()(s());a.push([e.id,'[class*="blocks_blocks_"] .blocklyToolboxDiv {\n  width: 310px;\n  height: auto !important;\n}\n\n.scratchCategoryMenu {\n  width: 100%;\n  columns: 2;\n  column-gap: 0.5rem;\n  padding: 0.25rem;\n}\n\n.scratchCategorySecondMenu {\n  columns: 1;\n  display: grid;\n  grid-template-columns: repeat(2, 1fr);\n  padding-bottom: 2.25rem;\n}\n\n.scratchCategorySecondMenu:empty {\n  padding-top: 0;\n  padding-bottom: 2rem;\n}\n\n.scratchCategoryMenuItem {\n  display: inline-flex; /* inline so that it isn\'t split between both columns */\n  width: 100%;\n  padding: 0.25rem;\n  border-radius: 0.875rem;\n}\n\n.scratchCategoryItemBubble,\n.scratchCategoryItemIcon {\n  margin: 0;\n  margin-inline-end: 0.5rem;\n}\n\n.scratchCategoryMenuItemLabel {\n  flex: 1;\n  display: flex;\n  align-items: center;\n}\n\n[class*="gui_extension-button-container_"] {\n  top: var(--sa-add-extension-button-y);\n  bottom: auto;\n  margin-inline-start: 0.5rem;\n  width: calc(308px - 1rem);\n  height: calc(1.75rem - 2px);\n  background-color: transparent;\n  border-color: var(--editorDarkMode-border, rgba(0, 0, 0, 0.15));\n}\n\n/* [dir] is for specificity to override editor-stage-left */\n[dir] [class*="gui_extension-button-container_"] {\n  border-radius: 0.25rem;\n}\n\n[class*="gui_extension-button-container_"]:hover {\n  background-color: var(--editorDarkMode-accent, white);\n}\n\n[class*="gui_extension-button-container_"]::before {\n  display: none;\n}\n\n[class*="gui_extension-button_"] {\n  display: flex;\n  align-items: center;\n  padding-inline: 0;\n}\n\n[class*="gui_extension-button-icon_"] {\n  filter: var(--editorDarkMode-categoryMenu-invertedFilter, brightness(0.4));\n}\n\n[class*="gui_extension-button-container_"]:hover [class*="gui_extension-button-icon_"] {\n  filter: var(--editorDarkMode-accent-invertedFilter, brightness(0.4));\n}\n\n.sa-add-extension-label {\n  color: var(--editorDarkMode-categoryMenu-text, #575e75);\n  font-size: 0.65rem;\n}\n\n[class*="gui_extension-button-container_"]:hover .sa-add-extension-label {\n  color: var(--editorDarkMode-accent-text, #575e75);\n  font-size: 0.65rem;\n}\n\n/* hide-flyout compatibility */\n\n[class*="gui_tabs_"] {\n  --sa-flyout-width: 310px;\n  --sa-category-width: 0;\n}\n\n.sa-flyout-placeHolder {\n  top: calc(var(--sa-flyout-y));\n}\n',""]);const r=a;n.d(t,["A",0,r])}}]);
+"use strict";
+(Array.isArray(self["webpackChunkfloorwarp_gui"]) ? self["webpackChunkfloorwarp_gui"] : (self["webpackChunkfloorwarp_gui"] = [])).push([["addon-entry-columns"],{
+
+/***/ "./src/addons/addons/columns/_runtime_entry.js"
+/*!*****************************************************!*\
+  !*** ./src/addons/addons/columns/_runtime_entry.js ***!
+  \*****************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   resources: () => (/* binding */ resources)
+/* harmony export */ });
+/* harmony import */ var _userscript_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./userscript.js */ "./src/addons/addons/columns/userscript.js");
+/* harmony import */ var _css_loader_sourceMap_false_style_css__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! !!css-loader?{"sourceMap":false}!./style.css */ "./node_modules/css-loader/dist/cjs.js?{\"sourceMap\":false}!./src/addons/addons/columns/style.css");
+/* generated by pull.js */
+
+
+const resources = {
+  "userscript.js": _userscript_js__WEBPACK_IMPORTED_MODULE_0__["default"],
+  "style.css": _css_loader_sourceMap_false_style_css__WEBPACK_IMPORTED_MODULE_1__["default"]
+};
+
+/***/ },
+
+/***/ "./src/addons/addons/columns/userscript.js"
+/*!*************************************************!*\
+  !*** ./src/addons/addons/columns/userscript.js ***!
+  \*************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* export default binding */ __WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+__webpack_require__.dn(__WEBPACK_DEFAULT_EXPORT__);
+/* harmony default export */ async function __WEBPACK_DEFAULT_EXPORT__({
+  addon,
+  msg,
+  console
+}) {
+  const Blockly = await addon.tab.traps.getBlockly();
+
+  // https://github.com/scratchfoundation/scratch-blocks/blob/893c7e7ad5bfb416eaed75d9a1c93bdce84e36ab/core/toolbox.js#L235
+  const _ToolboxPosition = Blockly.Toolbox.prototype.position;
+  Blockly.Toolbox.prototype.position = function () {
+    _ToolboxPosition.call(this);
+
+    // Update flyout position when category menu height changes.
+    if (this.HtmlDiv && !this.HtmlDiv._observer) {
+      this.HtmlDiv._observer = new ResizeObserver(() => {
+        this.flyout_.position();
+      });
+      this.HtmlDiv._observer.observe(this.HtmlDiv);
+    }
+  };
+
+  // https://github.com/scratchfoundation/scratch-blocks/blob/893c7e7ad5bfb416eaed75d9a1c93bdce84e36ab/core/flyout_vertical.js#L314
+  const _VerticalFlyoutPosition = Blockly.VerticalFlyout.prototype.position;
+  Blockly.VerticalFlyout.prototype.position = function () {
+    _VerticalFlyoutPosition.call(this);
+    if (addon.self.disabled || !this.isVisible()) {
+      return;
+    }
+    var targetWorkspaceMetrics = this.targetWorkspace_.getMetrics();
+    if (!targetWorkspaceMetrics) {
+      // Hidden components will return null.
+      return;
+    }
+
+    // In RTL, subtract the total width of left and right workspace borders and the category menu border
+    // from the workspace width.
+    var x = this.toolboxPosition_ === Blockly.TOOLBOX_AT_RIGHT ? targetWorkspaceMetrics.viewWidth - 3 : 0;
+    var y = this.parentToolbox_.HtmlDiv.offsetHeight;
+
+    // Addon sets the width of the flyout to the width of the toolbox.
+    this.width_ = this.parentToolbox_.getWidth();
+    this.height_ = Math.max(0, targetWorkspaceMetrics.viewHeight - y);
+    this.setBackgroundPath_(this.width_, this.height_);
+    this.svgGroup_.setAttribute("width", this.width_);
+    this.svgGroup_.setAttribute("height", this.height_);
+    var transform = "translate(" + x + "px," + y + "px)";
+    Blockly.utils.setCssTransform(this.svgGroup_, transform);
+
+    // Update the scrollbar (if one exists).
+    if (this.scrollbar_) {
+      // Set the scrollbars origin to be the top left of the flyout.
+      this.scrollbar_.setOrigin(x + (this.toolboxPosition_ === Blockly.TOOLBOX_AT_RIGHT ? 0 : this.width_ - this.getWidth()), y);
+      this.scrollbar_.resize();
+    }
+
+    // Set CSS variables for the userstyle.
+    const container = this.svgGroup_.closest("[class*='gui_tab-panel_']");
+    container.style.setProperty("--sa-add-extension-button-y", `${y - 33}px`);
+    container.parentElement.style.setProperty("--sa-flyout-y", `${y}px`);
+  };
+
+  // https://github.com/scratchfoundation/scratch-blocks/blob/893c7e7ad5bfb416eaed75d9a1c93bdce84e36ab/core/flyout_base.js#L370
+  const _VerticalFlyoutGetWidth = Blockly.VerticalFlyout.prototype.getWidth;
+  Blockly.VerticalFlyout.prototype.getWidth = function () {
+    // In RTL, this will be called by Blockly to position blocks inside the flyout.
+    let width = _VerticalFlyoutGetWidth.call(this);
+    if (!addon.self.disabled) width += 60;
+    return width;
+  };
+
+  // https://github.com/scratchfoundation/scratch-blocks/blob/893c7e7ad5bfb416eaed75d9a1c93bdce84e36ab/core/toolbox.js#L595
+  const _CategoryMenuCreateDom = Blockly.Toolbox.CategoryMenu.prototype.createDom;
+  Blockly.Toolbox.CategoryMenu.prototype.createDom = function () {
+    _CategoryMenuCreateDom.call(this);
+    if (addon.self.disabled) return;
+    this.secondTable = document.createElement("div");
+    this.secondTable.className = "scratchCategorySecondMenu " + (this.parent_.horizontalLayout_ ? "scratchCategoryMenuHorizontal" : "scratchCategoryMenu");
+    this.parentHtml_.appendChild(this.secondTable);
+  };
+
+  // https://github.com/scratchfoundation/scratch-blocks/blob/893c7e7ad5bfb416eaed75d9a1c93bdce84e36ab/core/toolbox.js#L606
+  const _CategoryMenuPopulate = Blockly.Toolbox.CategoryMenu.prototype.populate;
+  Blockly.Toolbox.CategoryMenu.prototype.populate = function (domTree) {
+    if (!domTree) return;
+    const Categories = ["motion", "looks", "sound", "events", "control", "sensing", "operators", "variables", "lists", "myBlocks"];
+    const extensionsNodes = [];
+    const extensionTree = domTree.cloneNode(true);
+    if (!addon.self.disabled) {
+      extensionTree.childNodes.forEach(child => {
+        if (child.tagName === "category" && !Categories.includes(child.id)) {
+          extensionsNodes.push(child.cloneNode(true));
+          child.remove();
+        }
+      });
+    }
+    _CategoryMenuPopulate.call(this, extensionTree);
+    for (const child of extensionsNodes) {
+      const row = document.createElement("div");
+      row.className = "scratchCategoryMenuRow";
+      this.secondTable.appendChild(row);
+      if (child) {
+        this.categories_.push(new Blockly.Toolbox.Category(this, row, child));
+      }
+    }
+    if (!addon.self.disabled) {
+      this.height_ = this.table.offsetHeight + this.secondTable.offsetHeight;
+    }
+  };
+
+  // https://github.com/scratchfoundation/scratch-blocks/blob/893c7e7ad5bfb416eaed75d9a1c93bdce84e36ab/core/toolbox.js#L639
+  const _CategoryMenuDispose = Blockly.Toolbox.CategoryMenu.prototype.dispose;
+  Blockly.Toolbox.CategoryMenu.prototype.dispose = function () {
+    _CategoryMenuDispose.call(this);
+    if (this.secondTable) {
+      this.secondTable.remove();
+      this.secondTable = null;
+    }
+  };
+  function updateToolbox() {
+    const workspace = Blockly.getMainWorkspace();
+    const toolbox = workspace.getToolbox();
+    if (!toolbox) return;
+    const categoryMenu = toolbox.categoryMenu_;
+    if (!categoryMenu) return;
+
+    // Scratch may have already updated the toolbox for us, so no need to update it again.
+    if (categoryMenu.secondTable && !addon.self.disabled) return;
+    // Must dispose and createDom the category menu so we can run our polluted commands.
+    categoryMenu.dispose();
+    categoryMenu.createDom();
+    // Repopulate the category menu since we've just disposed it.
+    toolbox.populate_(workspace.options.languageTree);
+    // Reposition the toolbox, since it's likely our addon moved it.
+    toolbox.position();
+  }
+  function updateClass() {
+    // Add class to allow editor-compact to handle this addon
+    if (addon.self.disabled) document.body.classList.remove("sa-columns-enabled");else document.body.classList.add("sa-columns-enabled");
+  }
+  updateToolbox();
+  addon.self.addEventListener("disabled", updateToolbox);
+  addon.self.addEventListener("reenabled", updateToolbox);
+  updateClass();
+  addon.self.addEventListener("disabled", updateClass);
+  addon.self.addEventListener("reenabled", updateClass);
+  while (true) {
+    const addExtensionButton = await addon.tab.waitForElement("[class*='gui_extension-button_']", {
+      markAsSeen: true,
+      reduxEvents: ["scratch-gui/mode/SET_PLAYER", "fontsLoaded/SET_FONTS_LOADED", "scratch-gui/locales/SELECT_LOCALE"],
+      condition: () => !addon.tab.redux.state.scratchGui.mode.isPlayerOnly
+    });
+    const addExtensionLabel = Object.assign(document.createElement("span"), {
+      className: "sa-add-extension-label",
+      innerText: addon.tab.scratchMessage("gui.gui.addExtension")
+    });
+    addon.tab.displayNoneWhileDisabled(addExtensionLabel);
+    addExtensionButton.appendChild(addExtensionLabel);
+    addExtensionButton.removeAttribute("title");
+  }
+}
+
+/***/ },
+
+/***/ "./node_modules/css-loader/dist/cjs.js?{\"sourceMap\":false}!./src/addons/addons/columns/style.css"
+/*!*******************************************************************************************************!*\
+  !*** ./node_modules/css-loader/dist/cjs.js?{"sourceMap":false}!./src/addons/addons/columns/style.css ***!
+  \*******************************************************************************************************/
+(module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+/* harmony import */ var _node_modules_css_loader_dist_runtime_noSourceMaps_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../../../node_modules/css-loader/dist/runtime/noSourceMaps.js */ "./node_modules/css-loader/dist/runtime/noSourceMaps.js");
+/* harmony import */ var _node_modules_css_loader_dist_runtime_noSourceMaps_js__WEBPACK_IMPORTED_MODULE_0___default = /*#__PURE__*/__webpack_require__.n(_node_modules_css_loader_dist_runtime_noSourceMaps_js__WEBPACK_IMPORTED_MODULE_0__);
+/* harmony import */ var _node_modules_css_loader_dist_runtime_api_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../../../../node_modules/css-loader/dist/runtime/api.js */ "./node_modules/css-loader/dist/runtime/api.js");
+/* harmony import */ var _node_modules_css_loader_dist_runtime_api_js__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__webpack_require__.n(_node_modules_css_loader_dist_runtime_api_js__WEBPACK_IMPORTED_MODULE_1__);
+// Imports
+
+
+var ___CSS_LOADER_EXPORT___ = _node_modules_css_loader_dist_runtime_api_js__WEBPACK_IMPORTED_MODULE_1___default()((_node_modules_css_loader_dist_runtime_noSourceMaps_js__WEBPACK_IMPORTED_MODULE_0___default()));
+// Module
+___CSS_LOADER_EXPORT___.push([module.id, `[class*="blocks_blocks_"] .blocklyToolboxDiv {
+  width: 310px;
+  height: auto !important;
+}
+
+.scratchCategoryMenu {
+  width: 100%;
+  columns: 2;
+  column-gap: 0.5rem;
+  padding: 0.25rem;
+}
+
+.scratchCategorySecondMenu {
+  columns: 1;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding-bottom: 2.25rem;
+}
+
+.scratchCategorySecondMenu:empty {
+  padding-top: 0;
+  padding-bottom: 2rem;
+}
+
+.scratchCategoryMenuItem {
+  display: inline-flex; /* inline so that it isn't split between both columns */
+  width: 100%;
+  padding: 0.25rem;
+  border-radius: 0.875rem;
+}
+
+.scratchCategoryItemBubble,
+.scratchCategoryItemIcon {
+  margin: 0;
+  margin-inline-end: 0.5rem;
+}
+
+.scratchCategoryMenuItemLabel {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+[class*="gui_extension-button-container_"] {
+  top: var(--sa-add-extension-button-y);
+  bottom: auto;
+  margin-inline-start: 0.5rem;
+  width: calc(308px - 1rem);
+  height: calc(1.75rem - 2px);
+  background-color: transparent;
+  border-color: var(--editorDarkMode-border, rgba(0, 0, 0, 0.15));
+}
+
+/* [dir] is for specificity to override editor-stage-left */
+[dir] [class*="gui_extension-button-container_"] {
+  border-radius: 0.25rem;
+}
+
+[class*="gui_extension-button-container_"]:hover {
+  background-color: var(--editorDarkMode-accent, white);
+}
+
+[class*="gui_extension-button-container_"]::before {
+  display: none;
+}
+
+[class*="gui_extension-button_"] {
+  display: flex;
+  align-items: center;
+  padding-inline: 0;
+}
+
+[class*="gui_extension-button-icon_"] {
+  filter: var(--editorDarkMode-categoryMenu-invertedFilter, brightness(0.4));
+}
+
+[class*="gui_extension-button-container_"]:hover [class*="gui_extension-button-icon_"] {
+  filter: var(--editorDarkMode-accent-invertedFilter, brightness(0.4));
+}
+
+.sa-add-extension-label {
+  color: var(--editorDarkMode-categoryMenu-text, #575e75);
+  font-size: 0.65rem;
+}
+
+[class*="gui_extension-button-container_"]:hover .sa-add-extension-label {
+  color: var(--editorDarkMode-accent-text, #575e75);
+  font-size: 0.65rem;
+}
+
+/* hide-flyout compatibility */
+
+[class*="gui_tabs_"] {
+  --sa-flyout-width: 310px;
+  --sa-category-width: 0;
+}
+
+.sa-flyout-placeHolder {
+  top: calc(var(--sa-flyout-y));
+}
+`, ""]);
+// Exports
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (___CSS_LOADER_EXPORT___);
+
+
+/***/ }
+
+}]);
 //# sourceMappingURL=addon-entry-columns.js.map

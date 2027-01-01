@@ -1,2 +1,221 @@
-"use strict";(Array.isArray(self.webpackChunkfloorwarp_gui)?self.webpackChunkfloorwarp_gui:self.webpackChunkfloorwarp_gui=[]).push([[9248],{69755(e,t,n){function s(e,t,n){const s=n.Events.isEnabled();if(n.Events.disable(),t){e.editingTarget&&e.emitWorkspaceUpdate();const n=t.getFlyout();if(n){const e=n.getWorkspace();window.Blockly.Xml.clearWorkspaceAndLoadFromXml(window.Blockly.Xml.workspaceToDom(e),e),t.getToolbox().refreshSelection(),t.toolboxRefreshEnabled_=!0}}s&&n.Events.enable()}n.d(t,{n:()=>s})},48811(e,t,n){n.r(t),n.d(t,{resources:()=>a});var s=n(69755),l=n(35071);async function o({addon:e,console:t}){let n=100;const o=e.tab.traps.vm,a=await e.tab.traps.getBlockly(),d=document.createElement("style");d.textContent="\n    .blocklyText,\n    .blocklyHtmlInput {\n      font-size: calc(var(--customBlockText-sizeSetting) * 0.12pt) !important;\n    }\n    .blocklyFlyoutLabelText {\n      font-size: calc(var(--customBlockText-sizeSetting) * 0.14pt) !important;\n    }",d.disabled=!0,document.head.appendChild(d);const i=document.createElement("style");i.textContent="\n    .blocklyText,\n    .blocklyHtmlInput {\n      font-weight: bold;\n    }",i.disabled=!0,document.head.appendChild(i);const c=document.createElement("style");c.textContent="\n    .blocklyDraggable > .blocklyText,\n    .blocklyDraggable > g > text {\n      text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.4);\n    }",c.disabled=!0,document.head.appendChild(c);const r=()=>{a.Field.cacheWidths_={},a.Field.measureFonts_=Object.create(null),(0,l.jA)(),(0,s.n)(o,e.tab.traps.getWorkspace(),a)},g=e=>{if(100!==e&&document.documentElement.style.setProperty("--customBlockText-sizeSetting",e),100===e)return d.disabled=!0,void(n=100);e!==n&&(n=e,d.disabled=!1)},b=e=>{i.disabled=!e},u=e=>{c.disabled=!e};e.settings.addEventListener("change",()=>{g(e.settings.get("size")),b(e.settings.get("bold")),u(e.settings.get("shadow")),r()}),e.self.addEventListener("disabled",()=>{g(100),b(!1),u(!1),r()}),e.self.addEventListener("reenabled",()=>{g(e.settings.get("size")),b(e.settings.get("bold")),u(e.settings.get("shadow")),r()}),g(e.settings.get("size")),b(e.settings.get("bold")),u(e.settings.get("shadow")),r()}n.dn(o);const a={"userscript.js":o}},35071(e,t,n){n.d(t,{jA:()=>i,q_:()=>d,us:()=>c});var s=n(39597);const l=new Map,o=new s.A,a="clearTextCache";function d(e){let t=e.innerHTML;if(0===t.length)return 0;let n=l.get(t);return n||(n=e.getBoundingClientRect().width,l.set(t,n),l.size>1e3&&l.delete(l.keys().next()),n)}function i(){l.clear(),o.dispatchEvent(new CustomEvent(a))}function c(e){o.addEventListener(a,e)}}}]);
+"use strict";
+(Array.isArray(self["webpackChunkfloorwarp_gui"]) ? self["webpackChunkfloorwarp_gui"] : (self["webpackChunkfloorwarp_gui"] = [])).push([["addon-entry-custom-block-text"],{
+
+/***/ "./src/addons/addons/custom-block-shape/update-all-blocks.js"
+/*!*******************************************************************!*\
+  !*** ./src/addons/addons/custom-block-shape/update-all-blocks.js ***!
+  \*******************************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   updateAllBlocks: () => (/* binding */ updateAllBlocks)
+/* harmony export */ });
+function updateAllBlocks(vm, workspace, blockly) {
+  const eventsOriginallyEnabled = blockly.Events.isEnabled();
+  blockly.Events.disable(); // Clears workspace right-click→undo (see SA/SA#6691)
+
+  if (workspace) {
+    if (vm.editingTarget) {
+      vm.emitWorkspaceUpdate();
+    }
+    const flyout = workspace.getFlyout();
+    if (flyout) {
+      const flyoutWorkspace = flyout.getWorkspace();
+      window.Blockly.Xml.clearWorkspaceAndLoadFromXml(window.Blockly.Xml.workspaceToDom(flyoutWorkspace), flyoutWorkspace);
+      workspace.getToolbox().refreshSelection();
+      workspace.toolboxRefreshEnabled_ = true;
+    }
+  }
+
+  // There's no particular reason for checking whether events were originally enabled.
+  // Unconditionally enabling events at this point could, in theory, cause bugs in the future.
+  if (eventsOriginallyEnabled) blockly.Events.enable(); // Re-enable events
+}
+
+/***/ },
+
+/***/ "./src/addons/addons/custom-block-text/_runtime_entry.js"
+/*!***************************************************************!*\
+  !*** ./src/addons/addons/custom-block-text/_runtime_entry.js ***!
+  \***************************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   resources: () => (/* binding */ resources)
+/* harmony export */ });
+/* harmony import */ var _userscript_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./userscript.js */ "./src/addons/addons/custom-block-text/userscript.js");
+/* generated by pull.js */
+
+const resources = {
+  "userscript.js": _userscript_js__WEBPACK_IMPORTED_MODULE_0__["default"]
+};
+
+/***/ },
+
+/***/ "./src/addons/addons/custom-block-text/userscript.js"
+/*!***********************************************************!*\
+  !*** ./src/addons/addons/custom-block-text/userscript.js ***!
+  \***********************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (/* export default binding */ __WEBPACK_DEFAULT_EXPORT__)
+/* harmony export */ });
+__webpack_require__.dn(__WEBPACK_DEFAULT_EXPORT__);
+/* harmony import */ var _custom_block_shape_update_all_blocks_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../custom-block-shape/update-all-blocks.js */ "./src/addons/addons/custom-block-shape/update-all-blocks.js");
+/* harmony import */ var _middle_click_popup_module_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ../middle-click-popup/module.js */ "./src/addons/addons/middle-click-popup/module.js");
+
+
+/* harmony default export */ async function __WEBPACK_DEFAULT_EXPORT__({
+  addon,
+  console
+}) {
+  let currentTextSize = 100;
+  const vm = addon.tab.traps.vm;
+  const blocklyInstance = await addon.tab.traps.getBlockly();
+
+  // Handling the CSS from here instead of a userstyle is much more stable, as
+  // there's no code outside of this addon dynamically toggling the styles.
+  // This way, we can clearly control the execution order of style operations.
+  // For example, we always want to call updateAllBlocks() after the styles
+  // were updated according to the user's settings, not before.
+  const fontSizeCss = document.createElement("style");
+  // Be careful with specificity because we're adding this userstyle manually
+  // to the <head> without checking if other styles are above or below.
+  fontSizeCss.textContent = `
+    .blocklyText,
+    .blocklyHtmlInput {
+      font-size: calc(var(--customBlockText-sizeSetting) * 0.12pt) !important;
+    }
+    .blocklyFlyoutLabelText {
+      font-size: calc(var(--customBlockText-sizeSetting) * 0.14pt) !important;
+    }`;
+  fontSizeCss.disabled = true;
+  document.head.appendChild(fontSizeCss);
+  //
+  const boldCss = document.createElement("style");
+  boldCss.textContent = `
+    .blocklyText,
+    .blocklyHtmlInput {
+      font-weight: bold;
+    }`;
+  boldCss.disabled = true;
+  document.head.appendChild(boldCss);
+  //
+  const textShadowCss = document.createElement("style");
+  textShadowCss.textContent = `
+    .blocklyDraggable > .blocklyText,
+    .blocklyDraggable > g > text {
+      text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.4);
+    }`;
+  textShadowCss.disabled = true;
+  document.head.appendChild(textShadowCss);
+  const updateBlockly = () => {
+    blocklyInstance.Field.cacheWidths_ = {}; // Clear text width cache
+    // TW: also clear font cache
+    blocklyInstance.Field.measureFonts_ = Object.create(null);
+    // If font size has changed, middle click popup needs to clear it's cache too
+    (0,_middle_click_popup_module_js__WEBPACK_IMPORTED_MODULE_1__.clearTextWidthCache)();
+    (0,_custom_block_shape_update_all_blocks_js__WEBPACK_IMPORTED_MODULE_0__.updateAllBlocks)(vm, addon.tab.traps.getWorkspace(), blocklyInstance);
+  };
+  const setFontSize = wantedSize => {
+    if (wantedSize !== 100) document.documentElement.style.setProperty("--customBlockText-sizeSetting", wantedSize);
+    if (wantedSize === 100) {
+      fontSizeCss.disabled = true;
+      currentTextSize = 100;
+      return;
+    } else if (wantedSize === currentTextSize) return;
+    currentTextSize = wantedSize;
+    fontSizeCss.disabled = false;
+  };
+  const setBold = bool => {
+    boldCss.disabled = !bool;
+  };
+  const setTextShadow = bool => {
+    textShadowCss.disabled = !bool;
+  };
+  addon.settings.addEventListener("change", () => {
+    setFontSize(addon.settings.get("size"));
+    setBold(addon.settings.get("bold"));
+    setTextShadow(addon.settings.get("shadow"));
+    updateBlockly();
+  });
+  addon.self.addEventListener("disabled", () => {
+    setFontSize(100);
+    setBold(false);
+    setTextShadow(false);
+    updateBlockly();
+  });
+  addon.self.addEventListener("reenabled", () => {
+    setFontSize(addon.settings.get("size"));
+    setBold(addon.settings.get("bold"));
+    setTextShadow(addon.settings.get("shadow"));
+    updateBlockly();
+  });
+  setFontSize(addon.settings.get("size"));
+  setBold(addon.settings.get("bold"));
+  setTextShadow(addon.settings.get("shadow"));
+  updateBlockly();
+}
+
+/***/ },
+
+/***/ "./src/addons/addons/middle-click-popup/module.js"
+/*!********************************************************!*\
+  !*** ./src/addons/addons/middle-click-popup/module.js ***!
+  \********************************************************/
+(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   clearTextWidthCache: () => (/* binding */ clearTextWidthCache),
+/* harmony export */   getTextWidth: () => (/* binding */ getTextWidth),
+/* harmony export */   onClearTextWidthCache: () => (/* binding */ onClearTextWidthCache)
+/* harmony export */ });
+/* harmony import */ var _event_target_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ../../event-target.js */ "./src/addons/event-target.js");
+ /* inserted by pull.js */
+
+const textWidthCache = new Map();
+const textWidthCacheSize = 1000;
+const eventTarget = new _event_target_js__WEBPACK_IMPORTED_MODULE_0__["default"]();
+const eventClearTextCache = "clearTextCache";
+
+/**
+ * Gets the width of an svg text element, with caching.
+ * @param {SVGTextElement} textElement
+ */
+function getTextWidth(textElement) {
+  let string = textElement.innerHTML;
+  if (string.length === 0) return 0;
+  let width = textWidthCache.get(string);
+  if (width) return width;
+  width = textElement.getBoundingClientRect().width;
+  textWidthCache.set(string, width);
+  if (textWidthCache.size > textWidthCacheSize) {
+    textWidthCache.delete(textWidthCache.keys().next());
+  }
+  return width;
+}
+
+/**
+ * Clears the text width cache of the middle click popup.
+ */
+function clearTextWidthCache() {
+  textWidthCache.clear();
+  eventTarget.dispatchEvent(new CustomEvent(eventClearTextCache));
+}
+
+/**
+ * @param {() => void} func
+ */
+function onClearTextWidthCache(func) {
+  eventTarget.addEventListener(eventClearTextCache, func);
+}
+
+/***/ }
+
+}]);
 //# sourceMappingURL=addon-entry-custom-block-text.js.map
