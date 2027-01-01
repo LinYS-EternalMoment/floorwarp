@@ -1,0 +1,28 @@
+# Mac OS
+.DS_Store
+
+# NPM
+/node_modules
+npm-*
+
+# Testing
+/.nyc_output
+/coverage
+
+# Build
+/build
+/dist
+*.bak
+/dist-build.log
+/webpack-build.log
+/.opt-in
+
+# vendor：本地调试用的 scratch-vm 副本，不入库（依赖已钉到上游 commit）
+/vendor
+
+# Generated translation files
+/translations
+/locale
+
+# for act
+.secrets

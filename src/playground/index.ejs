@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="google" value="notranslate">
+    <meta name="description" content="<%= htmlWebpackPlugin.options.APP_NAME %> - 基于 TurboWarp 的 3D Scratch 创作工具：2D / 3D 角色、Blender 风格 3D 建模界面、3D 物理引擎与场景世界设置。" />
+    <title><%= htmlWebpackPlugin.options.title %></title>
+    <link rel="apple-touch-icon" href="<%= htmlWebpackPlugin.options.root %>images/apple-touch-icon.png">
+    <% if (htmlWebpackPlugin.options.root === "/" || htmlWebpackPlugin.options.root === "") { %>
+      <link rel="manifest" href="<%= htmlWebpackPlugin.options.root %>manifest.webmanifest">
+    <% } %>
+    <style>
+      .splash-screen {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        top: 0;
+        left: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      }
+      .splash-screen[hidden] {
+        display: none;
+      }
+      .splash-screen[data-theme="dark"] {
+        background-color: #333;
+        color: white;
+      }
+      .splash-screen > * {
+        max-width: 80%;
+      }
+      .splash-spinner:after {
+        content: " ";
+        display: block;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 6px solid;
+        border-color: currentColor transparent currentColor transparent;
+        animation: splash-spinner 1.2s linear infinite;
+      }
+      @keyframes splash-spinner {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+      .splash-error-title {
+        font-weight: bold;
+      }
+      .splash-error-title a {
+        color: inherit;
+      }
+      .splash-errors {
+        font-family: monospace;
+      }
+      .splash-error-list {
+        white-space: pre-wrap;
+      }
+      .splash-reset {
+        color: inherit;
+        background: none;
+        padding: 0;
+        margin: 0;
+        border: none;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      .splash-reset:disabled {
+        opacity: 0.8;
+      }
+
+      /* 开场动画：从官网 docs/index.html 的 1.5s splash 复制，适配应用本体 */
+      .fw-intro {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #1a0707;
+        transition: opacity 0.55s ease, visibility 0.55s;
+      }
+      .fw-intro::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(50rem 34rem at 50% 34%, rgba(255, 76, 76, .34), transparent 70%),
+          radial-gradient(30rem 24rem at 82% 88%, rgba(255, 190, 92, .18), transparent 72%);
+      }
+      .fw-intro::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: .4;
+        background-image:
+          linear-gradient(rgba(255, 190, 120, .07) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 190, 120, .07) 1px, transparent 1px);
+        background-size: 64px 64px;
+        -webkit-mask-image: radial-gradient(circle at 50% 45%, #000, transparent 78%);
+        mask-image: radial-gradient(circle at 50% 45%, #000, transparent 78%);
+      }
+      .fw-intro .hero {
+        position: relative;
+        z-index: 1;
+        text-align: center;
+        padding: 24px;
+        animation: fwIntroRise .9s cubic-bezier(.2, .7, .2, 1) both;
+      }
+      @keyframes fwIntroRise {
+        from { opacity: 0; transform: translateY(18px); }
+        to { opacity: 1; transform: none; }
+      }
+      .fw-intro .logo {
+        width: 112px;
+        height: 112px;
+        display: block;
+        margin: 0 auto;
+        border-radius: 26px;
+        box-shadow: 0 18px 60px rgba(255, 76, 76, .48), 0 0 0 1px rgba(255, 200, 120, .3);
+        animation: fwIntroGlow 4.5s ease-in-out infinite;
+      }
+      @keyframes fwIntroGlow {
+        0%, 100% { box-shadow: 0 18px 60px rgba(255, 76, 76, .42), 0 0 0 1px rgba(255, 200, 120, .3); }
+        50% { box-shadow: 0 18px 76px rgba(255, 76, 76, .68), 0 0 0 1px rgba(255, 214, 140, .48); }
+      }
+      .fw-intro .word {
+        margin: 30px 0 0;
+        font-size: clamp(34px, 6vw, 58px);
+        font-weight: 800;
+        letter-spacing: .02em;
+        background: linear-gradient(180deg, #fff8e8, #ffb4a0);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .fw-intro .tag3d {
+        margin-top: 12px;
+        font-size: 13px;
+        letter-spacing: .34em;
+        color: #ffcf9a;
+        font-weight: 700;
+      }
+      body.fw-intro-ready .fw-intro {
+        opacity: 0;
+        visibility: hidden;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .fw-intro .hero, .fw-intro .logo { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>
+      <div class="splash-screen">
+        <div>
+          <h1><%= htmlWebpackPlugin.options.APP_NAME %> requires JavaScript</h1>
+          <p>FloorWarp 基于 TurboWarp 与 Scratch 的开源项目构建，不是 Scratch 官方产品。</p>
+        </div>
+      </div>
+    </noscript>
+
+    <div class="splash-screen spash-waiting-for-js" hidden>
+      <div class="splash-spinner"></div>
+
+      <div class="splash-error-title" hidden>Something went wrong. <a href="https://scratch.mit.edu/users/GarboMuffin/#comments" target="_blank" rel="noreferrer">Please report</a> with the information below.</div>
+      <div class="splash-errors" hidden></div>
+      <button class="splash-reset" hidden>Click here to reset caches (can fix some errors)</button>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var theme = '';
+        // 春节特别版：固定使用 TurboWarp 的红色强调色
+        var accent = '#ff4c4c';
+        try {
+          var themeSetting = localStorage.getItem('tw:theme');
+        } catch (e) {
+          themeSetting = null;
+        }
+        if (themeSetting === 'light') {
+          theme = 'light';
+        } else if (themeSetting === 'dark') {
+          theme = 'dark';
+        } else if (themeSetting) {
+          try {
+            var parsed = JSON.parse(themeSetting);
+            if (parsed.gui === 'dark' || parsed.gui === 'light') {
+              theme = parsed.gui;
+            }
+          } catch (e) {
+            // ignore
+          }
+        }
+
+        if (!theme) {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+
+        var splash = document.querySelector('.spash-waiting-for-js');
+        splash.setAttribute('data-theme', theme);
+        if (theme !== 'dark') {
+          <% if (htmlWebpackPlugin.options.isEditor) { %>
+            splash.style.backgroundColor = accent;
+            splash.style.color = 'white';
+          <% } else { %>
+            splash.style.color = accent;
+          <% } %>
+        }
+        splash.hidden = false;
+
+        var splashErrorTitle = document.querySelector('.splash-error-title');
+        var splashError = document.querySelector('.splash-errors');
+        var splashReset = document.querySelector('.splash-reset');
+
+        var totalErrors = 0;
+        window.onerror = function (event, source, line, col, err) {
+          if (++totalErrors > 5) return; // dont bother logging more
+          splashErrorTitle.hidden = splashError.hidden = splashReset.hidden = false;
+          var el = document.createElement('div');
+          el.textContent = 'Error (splash) in ' + source + ' (' + line + ':' + col + '): ' + err;
+          splashError.appendChild(el);
+        };
+
+        splashReset.onclick = function () {
+          splashReset.disabled = true;
+          function hardRefresh() {
+            var search = location.search.replace(/[?&]nocache=[\d.]+(?=$|&)/, '');
+            // This is a functional cookie used so that we respond with Clear-Site-Data just once. No tracking.
+            // Can't use nocache parameter to trigger this because people might accidentally bookmark that, and
+            // then we would be clearing their cache on every visit.
+            document.cookie = 'tw_clear_cache_once=1; max-age=60; path=/; samesite=strict; secure';
+            location.replace(location.pathname + search + (search ? '&' : '?') + 'nocache=' + Math.floor(Math.random() * 10000000));
+          }
+          if ('serviceWorker' in navigator) {
+            setTimeout(hardRefresh, 5000);
+            navigator.serviceWorker.getRegistration(<%= JSON.stringify(htmlWebpackPlugin.options.root) %>)
+              .then(function(registration) {
+                if (registration) {
+                  return registration.unregister();
+                }
+              })
+              .then(hardRefresh)
+              .catch(hardRefresh);
+          } else {
+            hardRefresh();
+          }
+        };
+
+        window.SplashEnd = () => {
+          splash.hidden = true;
+          window.onerror = null;
+        };
+      })();
+    </script>
+
+    <div class="fw-intro" id="fwIntro" aria-hidden="true">
+      <div class="hero">
+        <img class="logo" src="<%= htmlWebpackPlugin.options.root %>images/floorwarp-icon.png" alt="FloorWarp">
+        <h1 class="word">FloorWarp 新春版</h1>
+        <div class="tag3d">THE SPRING FESTIVAL · 新春快乐</div>
+      </div>
+    </div>
+
+    <div id="app"></div>
+    <script>
+      // 开场动画显示一秒多：至少 1.2 秒，之后 0.55 秒淡出；应用没加载完最多等 3.6 秒强制放行
+      (function () {
+        var start = Date.now();
+        var done = false;
+        function reveal() {
+          if (done) return;
+          done = true;
+          var left = Math.max(0, 1200 - (Date.now() - start));
+          setTimeout(function () {
+            document.body.classList.add('fw-intro-ready');
+            setTimeout(function () {
+              var el = document.getElementById('fwIntro');
+              if (el) el.remove();
+            }, 650);
+          }, left);
+        }
+        var originalEnd = window.SplashEnd;
+        window.SplashEnd = function () {
+          if (typeof originalEnd === 'function') originalEnd.apply(this, arguments);
+          reveal();
+        };
+        setTimeout(reveal, 3600);
+      })();
+    </script>
+  </body>
+</html>

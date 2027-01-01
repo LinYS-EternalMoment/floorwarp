@@ -1,0 +1,108 @@
+@import "../../css/colors.css";
+
+.container {
+    margin-bottom: 8px;
+}
+
+.opener-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    opacity: 0.8;
+}
+
+.opener-container:hover {
+    opacity: 1;
+}
+
+.opener-content {
+    background-color: $ui-modal-background;
+    padding: 4px;
+    border: 1px solid $ui-black-transparent;
+    box-shadow: 0 0 8px 0 $shadow;
+}
+
+.projects {
+    position: relative;
+    height: 155px;
+}
+.projects.transition {
+    transition: .2s height;
+}
+.projects.opened {
+    height: 310px;
+}
+
+.footer {
+    
+}
+
+.fallback {
+    height: 155px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid $ui-black-transparent;
+    background-color: $ui-modal-background;
+    font-size: 12px;
+    overflow: hidden;
+}
+
+.fallback-title {
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.fallback-text {
+    line-height: 1.5;
+    opacity: 0.8;
+}
+
+.fallback-row {
+    display: flex;
+    gap: 6px;
+}
+
+.fallback-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.fallback-btn {
+    flex: 0 0 auto;
+    padding: 4px 12px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background-color: rgba(133, 92, 214, 0.9);
+    color: white;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.fallback-btn:hover {
+    background-color: rgba(133, 92, 214, 1);
+}
+
+.link-btn {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    font-size: inherit;
+}

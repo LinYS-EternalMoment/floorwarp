@@ -1,0 +1,21 @@
+{
+  "short_name": "FloorWarp",
+  "name": "FloorWarp",
+  "description": "FloorWarp - 基于 TurboWarp 的 3D Scratch 创作工具",
+  "icons": [
+    {
+      "src": "images/192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "images/512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "editor",
+  "background_color": "#333333",
+  "display": "standalone",
+  "theme_color": "#333333"
+}
