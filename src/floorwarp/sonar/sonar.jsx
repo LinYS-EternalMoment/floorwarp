@@ -3,7 +3,7 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 
 import {applyDofloor, describeProject, DOFLOOR_HELP, SPECS} from './dofloor.js';
-import {chat, isConfigured, loadConfig, saveConfig} from './sonar-api.js';
+import {chat, isConfigured, loadConfig, REQUEST_TIMEOUT_MS, saveConfig} from './sonar-api.js';
 import {
     appendMessage,
     createChat,
@@ -104,7 +104,7 @@ const specList = kinds => SPECS.filter(s => kinds.indexOf(s.kind) !== -1).map(s 
 const buildSystemPrompt = includeProject => {
     const vm = getVm();
     const project = includeProject
-        ? (vm ? describeProject(vm, {maxChars: 16000}) : '（当前没有打开的项目）')
+        ? (vm ? describeProject(vm, {maxChars: 5000}) : '（当前没有打开的项目）')
         : '（本次没有附带项目代码；如果用户要求修改积木，请提醒他勾选「附带项目代码」后再发一次）';
     return [
         '你是 Sonar，FloorWarp（Scratch 3 的桌面改版）内置的 AI 编程助手。',
@@ -187,6 +187,7 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
     const [draft, setDraft] = React.useState(config);
     const [input, setInput] = React.useState('');
     const [busy, setBusy] = React.useState(false);
+    const [elapsed, setElapsed] = React.useState(0);
     const [status, setStatus] = React.useState({});
     const [expanded, setExpanded] = React.useState({});
     const [chatsOpen, setChatsOpen] = React.useState(false);
@@ -196,6 +197,8 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
     const [copied, setCopied] = React.useState('');
     const listRef = React.useRef(null);
     const copiedTimer = React.useRef(0);
+    const runSeq = React.useRef(0);
+    const waitTimer = React.useRef(0);
 
     const configured = isConfigured(config);
     const current = active || {id: null, title: '新对话', messages: []};
@@ -215,7 +218,22 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
         setExpanded({});
     }, [chatId]);
 
-    React.useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+    React.useEffect(() => () => {
+        window.clearTimeout(copiedTimer.current);
+        window.clearInterval(waitTimer.current);
+        runSeq.current += 1;
+    }, []);
+
+    React.useEffect(() => {
+        window.clearInterval(waitTimer.current);
+        if (!busy) return undefined;
+        setElapsed(0);
+        const startedAt = Date.now();
+        waitTimer.current = window.setInterval(() => {
+            setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+        }, 500);
+        return () => window.clearInterval(waitTimer.current);
+    }, [busy]);
 
     const flashCopied = key => {
         setCopied(key);
@@ -254,21 +272,43 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
     };
 
     const request = async (id, history) => {
+        const run = runSeq.current + 1;
+        runSeq.current = run;
         setBusy(true);
+        setElapsed(0);
         let res;
+        let guardTimer = 0;
         try {
             const payload = [{role: 'system', content: buildSystemPrompt(includeProject)}].concat(
                 history.filter(m => m.content && m.role).map(m => ({role: m.role, content: m.content}))
             );
-            res = await chat(config, payload);
+            const timeoutRes = new Promise(resolve => {
+                guardTimer = window.setTimeout(() => resolve({
+                    ok: false,
+                    error: `等了 ${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒没有回应，已自动停止。可以点「重试」，或换个更快的模型（如 glm-4-flash）`
+                }), REQUEST_TIMEOUT_MS + 1500);
+            });
+            res = await Promise.race([chat(config, payload), timeoutRes]);
         } catch (e) {
             res = {ok: false, error: String((e && e.message) || e)};
         }
+        window.clearTimeout(guardTimer);
+        if (runSeq.current !== run) return;
         setBusy(false);
         if (res && res.ok) {
             appendMessage(id, {role: 'assistant', content: res.content});
         } else {
             appendMessage(id, {role: 'assistant', content: '', error: (res && res.error) || '请求失败'});
+        }
+    };
+
+    const stop = () => {
+        if (!busy) return;
+        runSeq.current += 1;
+        setBusy(false);
+        const activeChat = getActiveChat();
+        if (activeChat) {
+            appendMessage(activeChat.id, {role: 'assistant', content: '', error: '已停止这次请求，可以点「重试」重新发送'});
         }
     };
 
@@ -295,6 +335,13 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
         const history = current.messages.slice(0, index);
         removeMessage(current.id, index);
         await request(current.id, history);
+    };
+
+    /** 最后一条是用户消息却没有回复（上次被关掉或中断）：一键重发 */
+    const resendLast = async () => {
+        const current = getActiveChat();
+        if (!current || busy) return;
+        await request(current.id, current.messages);
     };
 
     const applyCode = (key, block) => {
@@ -392,6 +439,9 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
                     autoComplete="off"
                     onChange={e => setDraft(Object.assign({}, draft, {model: e.target.value}))}
                 />
+                <span className={styles.fieldHint}>
+                    智谱推荐 glm-4-flash（响应快）；GLM-4.7-Flash 免费但高峰期容易排队或提示访问量过大。
+                </span>
             </label>
             {status.setup ? (
                 <div className={status.setup.ok ? styles.ok : styles.err}>{status.setup.text}</div>
@@ -618,7 +668,19 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
             })}
             {busy ? (
                 <div className={styles.msgAi}>
-                    <div className={styles.msgText}>Sonar 正在思考…</div>
+                    <div className={styles.thinkingRow}>
+                        <span className={styles.spinner} />
+                        <span>Sonar 正在思考… {elapsed > 0 ? `${elapsed} 秒` : ''}</span>
+                    </div>
+                    <div className={styles.thinkHint}>
+                        最多等 {Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒会自动停止，也可以点输入框旁的「停止」
+                    </div>
+                </div>
+            ) : null}
+            {!busy && messages.length > 0 && messages[messages.length - 1].role === 'user' ? (
+                <div className={styles.noticeBar}>
+                    <span>最后一条消息还没有收到回复（可能上次被中断了）</span>
+                    <button className={styles.linkBtn} type="button" onClick={resendLast}>重新发送</button>
                 </div>
             ) : null}
         </div>
@@ -634,16 +696,25 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
                 onKeyDown={e => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
+                        if (busy) return;
                         send();
                     }
                 }}
             />
-            <button
-                className={styles.sendBtn}
-                disabled={busy || !input.trim() || !configured}
-                type="button"
-                onClick={() => send()}
-            >发送</button>
+            {busy ? (
+                <button
+                    className={`${styles.sendBtn} ${styles.stopBtn}`}
+                    type="button"
+                    onClick={stop}
+                >停止</button>
+            ) : (
+                <button
+                    className={styles.sendBtn}
+                    disabled={!input.trim() || !configured}
+                    type="button"
+                    onClick={() => send()}
+                >发送</button>
+            )}
         </div>
     );
 

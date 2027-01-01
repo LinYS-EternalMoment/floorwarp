@@ -1,11 +1,34 @@
 # FloorWarp
 
-基于 Scratch 3.0 的桌面编辑器，沿用 TurboWarp 运行时速度，工作流按 Godot 风格重做：支持 2D / 3D、多标签、机器码版本。
+基于 Scratch 3.0 的桌面编辑器，沿用 TurboWarp 运行时速度，工作流按 Godot 风格重做：支持 2D / 3D、多标签、AI 编程助手 Sonar、代码转换器 Ztodo 与离线扩展库。
+
+当前版本：**1.1.0**
+
+## 它有什么用
+
+- **Scratch 积木编程**：照常用积木写程序，支持打开和保存 `.sb3`；三种界面模式（Godot / TurboWarp / VS Code 风格）任选，选过之后会记住。
+- **2D + 3D 混合创作**：2D 画布、3D 视口与 3D 紫色积木，3D 角色可调材质、线框、光照和变换。
+- **Sonar AI 编程助手**：F 字样悬浮球 / 独立页签，填自己的 OpenAI 兼容 API 密钥即可让它读项目积木、生成 dofloor 脚本并一键写回积木；支持多对话持久化、45 秒超时自动停止、随时手动停止。密钥只存本机，安装包里不含任何密钥。
+- **Ztodo 代码转换器**：把积木脚本转成 GDScript（Godot 4）、pygame、Unreal C++、JavaScript、Lua 等文本代码，也支持 FloorWarp 自己的 dofloor / GFL 文本积木语言。
+- **离线扩展库**：参考 PenguinMod、DinosaurMod 移植 JSON、结构体、XML、数组、向量、数学、颜色、计时器、缓动、克隆通信、运动扩充等扩展。
+- **安装与热更新**：Setup 安装向导可选热更新、桌面快捷方式、开始菜单快捷方式；启用后自动检测 GitHub 最新版本并更新程序本体。
+
+## 使用文档
+
+- [使用指南总览](docs/guide/README.md)
+- [快速上手与三种界面模式](docs/guide/interface-modes.md)
+- [Sonar AI 编程助手](docs/guide/sonar.md)
+- [Ztodo 代码转换器](docs/guide/ztodo.md)
+- [dofloor 与 GFL 文本语言](docs/guide/dofloor-gfl.md)
+- [扩展库](docs/guide/extensions.md)
+- [安装、热更新与快捷方式](docs/guide/hot-update.md)
+- [常见问题与排错](docs/guide/faq.md)
 
 ## 在线页面
 
 - [官网首页](https://linys-eternalmoment.github.io/floorwarp/)
 - [下载页](https://linys-eternalmoment.github.io/floorwarp/download.html)
+- [使用指南](https://github.com/LinYS-EternalMoment/floorwarp/tree/main/docs/guide)
 - [社区](https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe)
 
 ## Setup

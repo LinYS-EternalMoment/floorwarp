@@ -44,19 +44,27 @@ const endpointOf = baseUrl => {
     return `${base}/chat/completions`;
 };
 
-const postJson = async (url, headers, body) => {
+const postJson = async (url, headers, body, timeoutMs) => {
     const bridge = window.sonarBridge;
     if (bridge && typeof bridge.fetch === 'function') {
-        return bridge.fetch({url, method: 'POST', headers, body, timeoutMs: 180000});
+        return bridge.fetch({url, method: 'POST', headers, body, timeoutMs});
     }
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-        const res = await window.fetch(url, {method: 'POST', headers, body});
+        const res = await window.fetch(url, {method: 'POST', headers, body, signal: ctrl ? ctrl.signal : undefined});
         const text = await res.text();
         return {ok: res.ok, status: res.status, text};
     } catch (e) {
-        return {ok: false, status: 0, error: String((e && e.message) || e)};
+        const aborted = e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')));
+        return {ok: false, status: 0, error: aborted ? '请求超时' : String((e && e.message) || e)};
+    } finally {
+        if (timer) clearTimeout(timer);
     }
 };
+
+/** 单次请求最多等这么久，超时自动结束，不会一直“正在思考” */
+export const REQUEST_TIMEOUT_MS = 45000;
 
 /**
  * 发一轮对话。messages: [{role, content}]（不含 system）
@@ -73,13 +81,18 @@ export const chat = async (config, messages) => {
     const body = JSON.stringify({
         model: String(config.model || DEFAULT_CONFIG.model).trim() || DEFAULT_CONFIG.model,
         messages,
-        temperature: 0.2,
+        temperature: 0.1,
+        max_tokens: 1800,
         stream: false
     });
-    const res = await postJson(url, headers, body);
+    const res = await postJson(url, headers, body, REQUEST_TIMEOUT_MS);
     if (!res) return {ok: false, error: '没有收到响应'};
     if (!res.ok) {
-        let detail = res.error || '';
+        const netErr = String(res.error || '');
+        if (res.status === 0 && /超时|timeout|timed out/i.test(netErr)) {
+            return {ok: false, error: `等了 ${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒没有回应，已自动停止。可以点「重试」，或换个更快的模型（如 glm-4-flash）`};
+        }
+        let detail = netErr;
         if (!detail && res.text) {
             try {
                 const j = JSON.parse(res.text);
