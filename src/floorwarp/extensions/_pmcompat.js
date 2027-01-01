@@ -117,6 +117,19 @@ export const formatMessage = (message, values) => {
         Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : whole);
 };
 
+// 上游扩展在模块顶层就抓 vm，但这时运行时还没创建，用代理延迟取值
+export const fwRuntimeProxy = () => new Proxy({}, {
+    get: (target, key) => {
+        const real = globalThis.__fwVm;
+        return real ? real[key] : undefined;
+    },
+    set: (target, key, value) => {
+        const real = globalThis.__fwVm;
+        if (real) real[key] = value;
+        return true;
+    }
+});
+
 // 部分扩展用 createTranslate(vm) 生成翻译函数，这里退化成直出文案
 export const createTranslate = () => {
     const translate = (message, values) => formatMessage(message, values);

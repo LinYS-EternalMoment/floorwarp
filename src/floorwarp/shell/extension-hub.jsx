@@ -53,7 +53,11 @@ const CATALOG = [
     {id: 'pmTempVars', name: '临时变量', group: '数据结构扩充', desc: '随手存值的临时槽位，不污染项目变量'},
     {id: 'jwProto', name: '对象原型', group: '数据结构扩充', desc: '给对象挂原型，做简易继承与复用'},
     {id: 'jgClones', name: '克隆通信', group: '控制与克隆', desc: '克隆体与本体之间传消息、对号通信'},
-    {id: 'jgTailgating', name: '轨迹跟随', group: '控制与克隆', desc: '记录目标走过的位置，让角色按帧跟随'}
+    {id: 'jgTailgating', name: '轨迹跟随', group: '控制与克隆', desc: '记录目标走过的位置，让角色按帧跟随'},
+    {id: 'lmsutilsblocks', name: '通用工具合集', group: '计算与工具箱', desc: '键鼠判定、条件取值、克隆计数、字符串切分等零散常备块'},
+    {id: 'jwReflex', name: '响应式变量', group: '数据结构扩充', desc: '用函数表达式定义变量，随依赖自动重算'},
+    {id: 'pmMotionExpansion', name: '运动扩充', group: '运动与外观', desc: '按坐标与角度精确移动、对齐与朝向控制'},
+    {id: 'lmsTempVars2', name: '临时变量 2', group: '数据结构扩充', desc: '带类型的临时变量槽，可存数字、文本与列表'}
 ];
 
 const readFavs = () => {

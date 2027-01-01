@@ -27,6 +27,10 @@ import PM_EVENTS from '../src/floorwarp/extensions/pmevents/index.js';
 import PM_TAILGATE from '../src/floorwarp/extensions/pmtailgate/index.js';
 import PM_CLONES from '../src/floorwarp/extensions/pmclones/index.js';
 import PM_PROTO from '../src/floorwarp/extensions/pmproto/index.js';
+import PM_LMS from '../src/floorwarp/extensions/pmlms/index.js';
+import JW_REFLEX from '../src/floorwarp/extensions/jwreflex/index.js';
+import PM_MOTION from '../src/floorwarp/extensions/pmmotion/index.js';
+import LMA_TEMPVARS2 from '../src/floorwarp/extensions/pmtempvars2/index.js';
 
 const EXTENSIONS = [
     ['fwmath', FwMath],
@@ -70,7 +74,11 @@ const PORTED = [
     ['pmEventsExpansion', PM_EVENTS],
     ['jgTailgating', PM_TAILGATE],
     ['jgClones', PM_CLONES],
-    ['jwProto', PM_PROTO]
+    ['jwProto', PM_PROTO],
+    ['lmsutilsblocks', PM_LMS],
+    ['jwReflex', JW_REFLEX],
+    ['pmMotionExpansion', PM_MOTION],
+    ['lmsTempVars2', LMA_TEMPVARS2]
 ];
 
 test('每个扩展的 getInfo 结构合法', () => {
@@ -229,6 +237,8 @@ test('registerBuiltinExtensions 可安全挂载到伪 VM', () => {
 
 test('移植的 PenguinMod 扩展都能实例化并给出合法积木', () => {
     const fakeRuntime = fakePmRuntime();
+    // 移植扩展通过 globalThis.__fwVm 拿运行时，这里给个假的
+    globalThis.__fwVm = {runtime: fakeRuntime};
     for (const [id, Class] of PORTED) {
         const ext = new Class(fakeRuntime);
         assert.ok(ext, `${id} 实例化失败`);
@@ -249,6 +259,7 @@ test('移植扩展的积木形状与参数类型都在兼容层里有定义', ()
     const blockTypes = new Set(Object.values(BlockType));
     const argTypes = new Set(Object.values(ArgumentType));
     const fakeRuntime = fakePmRuntime();
+    globalThis.__fwVm = {runtime: fakeRuntime};
     for (const [id, Class] of PORTED) {
         const info = normalizeExtensionInfo(new Class(fakeRuntime).getInfo());
         for (const block of info.blocks) {

@@ -1,8 +1,8 @@
 /* eslint-disable */
 // 移植自 PenguinMod（jwArray），仅改 require 头，逻辑保持原样。
-const {BlockType, ArgumentType, BlockShape, TargetType, Cast, formatMessage, createTranslate} = require('../_pmcompat');
+const {BlockType, ArgumentType, BlockShape, TargetType, Cast, formatMessage, createTranslate, fwRuntimeProxy} = require('../_pmcompat');
 // PenguinMod 扩展通过全局 vm 访问运行时，这里改成按需注入
-const vm = globalThis.__fwVm || null;
+const vm = fwRuntimeProxy();
 
 let arrayLimit = 2 ** 32 - 1
 
@@ -213,7 +213,7 @@ const jwArray = {
 
 class Extension {
     constructor() {
-        if (!vm) return;
+
         vm.jwArray = jwArray
         vm.runtime.registerSerializer( //this basically copies variable serialization
             "jwArray",

@@ -22,6 +22,10 @@ import PmEvents from './pmevents/index.js';
 import PmTailgate from './pmtailgate/index.js';
 import PmClones from './pmclones/index.js';
 import PmProto from './pmproto/index.js';
+import PmLms from './pmlms/index.js';
+import JwReflex from './jwreflex/index.js';
+import PmMotion from './pmmotion/index.js';
+import PmTempVars2 from './pmtempvars2/index.js';
 import {ensureRuntimeCompat, normalizeExtensionInfo} from './_pmcompat.js';
 
 // 本地内置扩展清单：id 与扩展中心列表、积木分类 id 保持一致
@@ -53,7 +57,11 @@ const PORTED = [
     ['pmEventsExpansion', PmEvents],
     ['jgTailgating', PmTailgate],
     ['jgClones', PmClones],
-    ['jwProto', PmProto]
+    ['jwProto', PmProto],
+    ['lmsutilsblocks', PmLms],
+    ['jwReflex', JwReflex],
+    ['pmMotionExpansion', PmMotion],
+    ['lmsTempVars2', PmTempVars2]
 ];
 
 /**

@@ -1,8 +1,8 @@
 /* eslint-disable */
 // 移植自 PenguinMod（jwXML），仅改 require 头，逻辑保持原样。
-const {BlockType, ArgumentType, BlockShape, TargetType, Cast, formatMessage, createTranslate} = require('../_pmcompat');
+const {BlockType, ArgumentType, BlockShape, TargetType, Cast, formatMessage, createTranslate, fwRuntimeProxy} = require('../_pmcompat');
 // PenguinMod 扩展通过全局 vm 访问运行时，这里改成按需注入
-const vm = globalThis.__fwVm || null;
+const vm = fwRuntimeProxy();
 
 const fxp = require('./xml.js')
 
@@ -230,7 +230,7 @@ let jwArray = {
 
 class Extension {
     constructor() {
-        if (!vm) return;
+
         vm.jwXML = XML
         vm.runtime.registerSerializer(
             "jwXML", 
