@@ -9,6 +9,17 @@ import FwRandom from '../src/floorwarp/extensions/random/index.js';
 import FwGeo from '../src/floorwarp/extensions/geo/index.js';
 import FwList from '../src/floorwarp/extensions/list/index.js';
 import {registerBuiltinExtensions} from '../src/floorwarp/extensions/register.js';
+import {BlockType, ArgumentType, normalizeExtensionInfo} from '../src/floorwarp/extensions/_pmcompat.js';
+import PM_JSON from '../src/floorwarp/extensions/pmjson/index.js';
+import PM_ARRAY from '../src/floorwarp/extensions/pmarray/index.js';
+import PM_NUM from '../src/floorwarp/extensions/pmnum/index.js';
+import PM_INT from '../src/floorwarp/extensions/pmint/index.js';
+import PM_VECTOR from '../src/floorwarp/extensions/pmvector/index.js';
+import PM_XML from '../src/floorwarp/extensions/pmxml/index.js';
+import PM_COLOR from '../src/floorwarp/extensions/pmcolor/index.js';
+import PM_STRUCT from '../src/floorwarp/extensions/pmstruct/index.js';
+import PM_TIMER from '../src/floorwarp/extensions/pmtimer/index.js';
+import PM_TWEEN from '../src/floorwarp/extensions/pmtween/index.js';
 
 const EXTENSIONS = [
     ['fwmath', FwMath],
@@ -20,10 +31,34 @@ const EXTENSIONS = [
     ['fwlist', FwList]
 ];
 
+const fakePmRuntime = () => ({
+    on: () => {},
+    getTargetForStage: () => ({isStage: true, variables: {}}),
+    getEditingTarget: () => ({variables: {}}),
+    ioDevices: {mouse: {getScratchX: () => 0, getScratchY: () => 0}, keyboard: {}},
+    threads: [],
+    registerSerializer: () => {},
+    serializers: {}
+});
+
+// 从 PenguinMod 移植的扩展，id 沿用原扩展
+const PORTED = [
+    ['jgJSON', PM_JSON],
+    ['jwArray', PM_ARRAY],
+    ['jwNum', PM_NUM],
+    ['jwInt', PM_INT],
+    ['jwVector', PM_VECTOR],
+    ['jwXML', PM_XML],
+    ['jwColor', PM_COLOR],
+    ['jwStructs', PM_STRUCT],
+    ['jgTimers', PM_TIMER],
+    ['jgTween', PM_TWEEN]
+];
+
 test('每个扩展的 getInfo 结构合法', () => {
     for (const [id, Class] of EXTENSIONS) {
         const ext = new Class(undefined);
-        const info = ext.getInfo();
+        const info = normalizeExtensionInfo(ext.getInfo());
         assert.equal(info.id, id);
         assert.ok(info.name, `${id} 缺少名称`);
         assert.ok(info.color1, `${id} 缺少主色`);
@@ -161,13 +196,51 @@ test('registerBuiltinExtensions 可安全挂载到伪 VM', () => {
             addBuiltinExtension (id, cls) {
                 calls.push([id, cls]);
             }
-        }
+        },
+        runtime: {}
     };
     registerBuiltinExtensions(fakeVm);
-    assert.equal(calls.length, EXTENSIONS.length);
+    assert.equal(calls.length, EXTENSIONS.length + PORTED.length);
     for (const [id, cls] of calls) {
         assert.ok(typeof cls === 'function', `${id} 注册的不是类`);
     }
+    assert.ok(fakeVm.runtime.serializers, '运行时没被补上序列化接口');
     // 缺 extensionManager 时不应报错
     assert.doesNotThrow(() => registerBuiltinExtensions({}));
+});
+
+test('移植的 PenguinMod 扩展都能实例化并给出合法积木', () => {
+    const fakeRuntime = fakePmRuntime();
+    for (const [id, Class] of PORTED) {
+        const ext = new Class(fakeRuntime);
+        assert.ok(ext, `${id} 实例化失败`);
+        const info = normalizeExtensionInfo(ext.getInfo());
+        assert.equal(info.id, id);
+        assert.ok(info.name, `${id} 缺少名称`);
+        const opcodes = info.blocks.map(b => (typeof b === 'string' ? b : b.opcode));
+        assert.ok(opcodes.length > 0, `${id} 没有积木`);
+        const real = info.blocks.filter(b => typeof b !== 'string' && b.blockType !== 'label');
+        assert.equal(new Set(real.map(b => b.opcode)).size, real.length, `${id} 存在重复 opcode`);
+        for (const block of real) {
+            assert.ok(block.blockType, `${id}/${block.opcode} 缺少 blockType`);
+        }
+    }
+});
+
+test('移植扩展的积木形状与参数类型都在兼容层里有定义', () => {
+    const blockTypes = new Set(Object.values(BlockType));
+    const argTypes = new Set(Object.values(ArgumentType));
+    const fakeRuntime = fakePmRuntime();
+    for (const [id, Class] of PORTED) {
+        const info = normalizeExtensionInfo(new Class(fakeRuntime).getInfo());
+        for (const block of info.blocks) {
+            if (typeof block === 'string') continue;
+            assert.ok(blockTypes.has(block.blockType), `${id}/${block.opcode} 的 blockType 未定义`);
+            for (const arg of Object.values(block.arguments || {})) {
+                const type = arg && arg.type;
+                if (!type) continue;
+                assert.ok(argTypes.has(type), `${id}/${block.opcode} 的参数类型 ${type} 未定义`);
+            }
+        }
+    }
 });

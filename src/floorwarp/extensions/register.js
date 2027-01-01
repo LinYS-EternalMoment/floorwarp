@@ -5,6 +5,17 @@ import FwTime from './time/index.js';
 import FwRandom from './random/index.js';
 import FwGeo from './geo/index.js';
 import FwList from './list/index.js';
+import PmJson from './pmjson/index.js';
+import PmArray from './pmarray/index.js';
+import PmNum from './pmnum/index.js';
+import PmInt from './pmint/index.js';
+import PmVector from './pmvector/index.js';
+import PmXml from './pmxml/index.js';
+import PmColor from './pmcolor/index.js';
+import PmStruct from './pmstruct/index.js';
+import PmTimer from './pmtimer/index.js';
+import PmTween from './pmtween/index.js';
+import {ensureRuntimeCompat, normalizeExtensionInfo} from './_pmcompat.js';
 
 // 本地内置扩展清单：id 与扩展中心列表、积木分类 id 保持一致
 const BUILTINS = [
@@ -17,6 +28,37 @@ const BUILTINS = [
     ['fwlist', FwList]
 ];
 
+// 从 PenguinMod 移植的扩展，沿用它们原本的扩展 id，便于互相引用
+const PORTED = [
+    ['jgJSON', PmJson],
+    ['jwArray', PmArray],
+    ['jwNum', PmNum],
+    ['jwInt', PmInt],
+    ['jwVector', PmVector],
+    ['jwXML', PmXml],
+    ['jwColor', PmColor],
+    ['jwStructs', PmStruct],
+    ['jgTimers', PmTimer],
+    ['jgTween', PmTween]
+];
+
+/**
+ * 移植扩展靠全局 vm 取运行时，实例化前把这台 VM 挂上去，多开页面时也不会串。
+ * @param {Function} ExtensionClass
+ * @param {object} vm
+ */
+const withCompatVm = (ExtensionClass, vm) => class CompatExtension {
+    constructor (...args) {
+        globalThis.__fwVm = vm;
+        const instance = new ExtensionClass(...args);
+        if (instance && typeof instance.getInfo === 'function') {
+            const raw = instance.getInfo.bind(instance);
+            instance.getInfo = () => normalizeExtensionInfo(raw());
+        }
+        return instance;
+    }
+};
+
 /**
  * 把 FloorWarp 自带的扩展注册进 VM 单例。
  * 用官方提供的 addBuiltinExtension，无需改动 node_modules 内的默认扩展表。
@@ -28,5 +70,9 @@ export const registerBuiltinExtensions = vm => {
     }
     for (const [id, extensionClass] of BUILTINS) {
         vm.extensionManager.addBuiltinExtension(id, extensionClass);
+    }
+    ensureRuntimeCompat(vm.runtime);
+    for (const [id, extensionClass] of PORTED) {
+        vm.extensionManager.addBuiltinExtension(id, withCompatVm(extensionClass, vm));
     }
 };

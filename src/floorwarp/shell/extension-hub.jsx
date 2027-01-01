@@ -36,7 +36,17 @@ const CATALOG = [
     {id: 'fwtime', name: '时间与计时', group: '计算与工具箱', desc: '读取日期时间，多个独立秒表'},
     {id: 'fwrandom', name: '随机与概率', group: '计算与工具箱', desc: '概率判定、随机取项、洗牌与随机标识'},
     {id: 'fwgeo', name: '2D 几何工具', group: '计算与工具箱', desc: '距离、中点、斜率、点旋转、插值与矩形判断'},
-    {id: 'fwlist', name: '列表工具箱', group: '计算与工具箱', desc: '读写真实列表：增删改查、排序、去重、统计与随机取项'}
+    {id: 'fwlist', name: '列表工具箱', group: '计算与工具箱', desc: '读写真实列表：增删改查、排序、去重、统计与随机取项'},
+    {id: 'jgJSON', name: 'JSON 工具', group: '数据与文本扩充', desc: '对象/数组的读取改写、路径取值与字符串互转'},
+    {id: 'jwStructs', name: '结构体', group: '数据与文本扩充', desc: '像写代码一样组装带字段的结构体'},
+    {id: 'jwXML', name: 'XML 处理', group: '数据与文本扩充', desc: '解析与生成 XML 节点，读写标签与属性'},
+    {id: 'jwArray', name: '数组', group: '数据结构扩充', desc: '真正的一维数组：增删、切片、映射、筛选与排序'},
+    {id: 'jwVector', name: '向量', group: '数据结构扩充', desc: '二维向量运算：加减、点乘、长度、归一化'},
+    {id: 'jwNum', name: '大数', group: '数据结构扩充', desc: '突破双精度上限的超大数值运算'},
+    {id: 'jwInt', name: '大整数', group: '数据结构扩充', desc: '任意精度整数：加减乘除与进制转换'},
+    {id: 'jwColor', name: '颜色对象', group: '数据结构扩充', desc: '用 HSV 对象存颜色，可淡入淡出与混合'},
+    {id: 'jgTimers', name: '多计时器', group: '时间与缓动', desc: '同时开多个计时器，各自暂停与重置'},
+    {id: 'jgTween', name: '缓动', group: '时间与缓动', desc: '让数值平滑过渡，支持多种缓动曲线'}
 ];
 
 const readFavs = () => {
