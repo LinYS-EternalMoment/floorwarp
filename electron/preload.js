@@ -67,3 +67,53 @@ contextBridge.exposeInMainWorld('floorwarpDesktop', {
         ask: () => ipcRenderer.invoke('fw:update:ask')
     }
 });
+
+// Sonar AI 助手：在渲染进程里直接发 HTTP(S) 请求，绕开页面 CORS 限制
+const sonarHttp = require('http');
+const sonarHttps = require('https');
+const {URL: SonarURL} = require('url');
+
+const sonarFetch = options => new Promise(resolve => {
+    let settled = false;
+    const done = payload => {
+        if (settled) return;
+        settled = true;
+        resolve(payload);
+    };
+    try {
+        const opts = options || {};
+        const target = new SonarURL(String(opts.url || ''));
+        const lib = target.protocol === 'http:' ? sonarHttp : sonarHttps;
+        const body = opts.body === undefined || opts.body === null ? null : Buffer.from(String(opts.body), 'utf8');
+        const headers = Object.assign({'Content-Type': 'application/json'}, opts.headers || {});
+        if (body) headers['Content-Length'] = body.length;
+        const req = lib.request({
+            protocol: target.protocol,
+            hostname: target.hostname,
+            port: target.port || undefined,
+            path: `${target.pathname}${target.search}`,
+            method: opts.method || 'POST',
+            headers
+        }, res => {
+            const chunks = [];
+            res.on('data', chunk => chunks.push(chunk));
+            res.on('end', () => {
+                const text = Buffer.concat(chunks).toString('utf8');
+                done({ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, text});
+            });
+        });
+        const timeout = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 180000;
+        req.setTimeout(timeout, () => {
+            req.destroy(new Error('请求超时'));
+        });
+        req.on('error', err => done({ok: false, status: 0, error: String((err && err.message) || err)}));
+        if (body) req.write(body);
+        req.end();
+    } catch (err) {
+        done({ok: false, status: 0, error: String((err && err.message) || err)});
+    }
+});
+
+contextBridge.exposeInMainWorld('sonarBridge', {
+    fetch: sonarFetch
+});
