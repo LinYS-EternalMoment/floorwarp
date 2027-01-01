@@ -268,9 +268,10 @@ const blockIdToChain = (container, firstId) => {
     let id = firstId;
     let guard = 0;
     while (id && guard < 5000) {
-        out.push(nodeFromBlock(container, id));
         const b = container.getBlock(id);
-        id = b ? b.next : null;
+        if (!b) break; // 脚本列表里残留的已删除积木 id，直接跳过
+        out.push(nodeFromBlock(container, id));
+        id = b.next;
         guard++;
     }
     return out;
@@ -326,7 +327,8 @@ const renderChain = (list, indent, lines) => {
 export const targetToDofloor = target => {
     if (!target || !target.blocks) return '';
     const container = target.blocks;
-    const scripts = container.getScripts ? container.getScripts() : [];
+    const scripts = (container.getScripts ? container.getScripts() : [])
+        .filter(id => Boolean(container.getBlock && container.getBlock(id)));
     if (!scripts.length) return '';
     const lines = [];
     scripts.forEach(id => {
@@ -849,7 +851,8 @@ const renderChainGfl = (list, indent, lines) => {
 export const targetToGfl = target => {
     if (!target || !target.blocks) return '';
     const container = target.blocks;
-    const scripts = container.getScripts ? container.getScripts() : [];
+    const scripts = (container.getScripts ? container.getScripts() : [])
+        .filter(id => Boolean(container.getBlock && container.getBlock(id)));
     if (!scripts.length) return '';
     const lines = [];
     scripts.forEach(id => {
