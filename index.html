@@ -7,23 +7,27 @@
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 <style>
 body{font-family:"Segoe UI",system-ui,sans-serif;background:#151a21;color:#e9edf3;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-.box{text-align:center;max-width:620px;padding:32px}
+.box{text-align:center;max-width:640px;padding:32px}
 h1{font-size:22px;margin:0 0 8px}
 p{color:#9aa7b4;font-size:14px;line-height:1.6;margin:6px 0 24px}
-a.btn{display:inline-block;margin:0 8px 8px;padding:12px 26px;border-radius:10px;font-size:15px;font-weight:600;text-decoration:none;transition:opacity .15s}
+a.btn{display:inline-block;margin:0 8px 10px;padding:12px 24px;border-radius:10px;font-size:15px;font-weight:600;text-decoration:none;transition:opacity .15s}
 a.btn:hover{opacity:.85}
 .fast{background:#855cd6;color:#fff}
+.mid{background:#3b2f58;color:#e9edf3}
+.slow{background:#2a3340;color:#e9edf3}
 .tip{font-size:12px;color:#6b7684;margin-top:18px}
 </style>
 <script>
-setTimeout(function () { location.replace('editor.html?mode=godot'); }, 1200);
+setTimeout(function () { location.replace('editor.html?mode=godot'); }, 1500);
 </script>
 </head>
 <body>
 <div class="box">
 <h1>FloorWarp 在线编辑器</h1>
-<p>正在进入编辑器…<a href="editor.html?mode=godot">点此直达</a></p>
-<p class="tip">页面由 GitHub Pages 提供，JS 与资源由 jsDelivr 全球 CDN 加速；若 GitHub Pages 打不开，可稍后再试。</p>
+<p>正在进入编辑器…（功能完全一致的三条通道，数据保存在浏览器本地、互不通用）</p>
+<a class="btn fast" href="editor.html?mode=godot">默认通道（GitHub Pages + jsDelivr 加速）</a>
+<a class="btn mid" href="https://floorwarp-web.app.workbuddy.host/?sharecode=4GI3TCWBLQ">国内直连镜像</a>
+<p class="tip">GitHub Pages 打不开或太慢时，请用「国内直连镜像」。三个通道均由 jsDelivr / 国内节点加速。</p>
 </div>
 </body>
 </html>
