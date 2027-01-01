@@ -1,0 +1,1 @@
+"use strict";(Array.isArray(self.webpackChunkfloorwarp_gui)?self.webpackChunkfloorwarp_gui:self.webpackChunkfloorwarp_gui=[]).push([[2101],{37820(r,s,e){async function a({addon:r}){r.tab.traps.vm.setCompilerOptions({enabled:!1})}e.r(s),e.d(s,{resources:()=>o}),e.dn(a);const o={"userscript.js":a}}}]);
