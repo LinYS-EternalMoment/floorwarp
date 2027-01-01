@@ -1,4 +1,5 @@
 import React from 'react';
+import classNames from 'classnames';
 
 import {desktopUpdater, isDesktop} from '../desktop.js';
 import styles from './shell.css';
@@ -14,6 +15,7 @@ const UpdatePanel = () => {
     const [state, setState] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
     const [notice, setNotice] = React.useState(null);
+    const [pending, setPending] = React.useState(null);
 
     const refresh = React.useCallback(async () => {
         if (!updater) return;
@@ -47,19 +49,43 @@ const UpdatePanel = () => {
         if (!updater) return;
         setBusy(true);
         setNotice(null);
+        setPending(null);
         try {
             const result = await updater.check();
             if (!result) return;
             if (result.status === 'latest') {
-                setNotice({type: 'ok', text: `已是最新版本（${result.current}）。`});
+                setNotice({type: 'ok', text: `已是最新版本（本地 ${result.current} 与线上 ${result.latest} 一致）。`});
+            } else if (result.status === 'ahead') {
+                setNotice({
+                    type: 'ok',
+                    text: `本地 ${result.current} 比线上公开版 ${result.latest} 新，说明这是内部构建版。` +
+                        '1.0.0~1.1.0 之间不上传中间版本，正式版发布后再走热更新。'
+                });
+            } else if (result.status === 'available') {
+                setPending(result.latest);
+                setNotice({type: 'ok', text: `线上有更新版本 ${result.latest}，可以立即更新。`});
             } else if (result.status === 'no-asset') {
                 setNotice({type: 'warn', text: `最新版本 ${result.latest} 还没有可用的更新包。`});
             } else if (result.status === 'downloaded') {
                 setNotice({type: 'ok', text: `FloorWarp ${result.latest} 已下载，重启后替换本体。`});
+            } else if (result.status === 'unknown') {
+                setNotice({type: 'warn', text: '线上 Release 里读不到版本号，稍后再试。'});
             }
         } catch (e) {
             setNotice({type: 'error', text: `检查更新失败：${e.message}`});
         } finally {
+            setBusy(false);
+        }
+    };
+
+    const handleApply = async () => {
+        if (!updater || !updater.apply) return;
+        setBusy(true);
+        setNotice({type: 'ok', text: '正在下载更新，下载完会自动替换本体并重启。'});
+        try {
+            await updater.apply();
+        } catch (e) {
+            setNotice({type: 'error', text: `更新失败：${e.message}`});
             setBusy(false);
         }
     };
@@ -105,9 +131,22 @@ const UpdatePanel = () => {
                         type="button"
                         onClick={handleCheck}
                     >检查更新</button>
+                    {pending ? (
+                        <button
+                            className={styles.gitPrimaryBtn}
+                            disabled={busy}
+                            type="button"
+                            onClick={handleApply}
+                        >{`立即更新到 ${pending}`}</button>
+                    ) : null}
                 </div>
                 {notice ? (
-                    <div className={styles.gitEmptyText}>{notice.text}</div>
+                    <div className={classNames(
+                        styles.gitEmptyText,
+                        styles.updateNotice,
+                        notice.type === 'warn' && styles.updateNoticeWarn,
+                        notice.type === 'error' && styles.updateNoticeError
+                    )}>{notice.text}</div>
                 ) : null}
             </div>
         </div>

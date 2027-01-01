@@ -158,19 +158,43 @@ async function ensureConfig () {
     return writeConfig({autoUpdate: fromInstaller});
 }
 
-async function run (interactive) {
+// mode: 'silent'（面板/后台，不弹原生框） | 'interactive'（命令行菜单，弹原生框）
+async function run (mode) {
+    const interactive = mode === 'interactive';
     const release = await getJson(API);
     const latest = String(release.tag_name || '').replace(/^v/, '');
     const current = app.getVersion();
-    if (!latest || !isNewer(latest, current)) {
+    if (!latest) {
+        if (interactive) {
+            await dialog.showMessageBox({
+                type: 'warning',
+                title: '读不到线上版本号',
+                message: `GitHub Release 里没有可识别的版本号，当前本地是 ${current}。`
+            });
+        }
+        return {status: 'unknown', current, latest: ''};
+    }
+    if (latest === current) {
         if (interactive) {
             await dialog.showMessageBox({
                 type: 'info',
                 title: '已是最新版本',
-                message: `当前 ${current}，GitHub 最新 ${latest || '未知'}。`
+                message: `本地 ${current} 与线上公开版一致。`
             });
         }
         return {status: 'latest', current, latest};
+    }
+    if (!isNewer(latest, current)) {
+        // 线上比本地旧：本地是内部迭代版，1.0.0~1.1.0 期间不上传中间版本
+        if (interactive) {
+            await dialog.showMessageBox({
+                type: 'info',
+                title: '线上版本更旧，无需更新',
+                message: `本地 ${current} 是内部构建版，线上公开的最新版是 ${latest}。` +
+                    '内部迭代期不发布中间版本，正式版上线后再走热更新。'
+            });
+        }
+        return {status: 'ahead', current, latest};
     }
     const asset = (release.assets || []).find(a => /^FloorWarp-[\d.]+\.exe$/.test(a.name) && !/Setup/i.test(a.name));
     if (!asset) {
@@ -183,6 +207,8 @@ async function run (interactive) {
         }
         return {status: 'no-asset', latest};
     }
+    // 面板手动检查：只报告有新版本，不擅自下载替换
+    if (mode === 'silent') return {status: 'available', current, latest};
     const downloaded = path.join(HOME, 'updates', asset.name);
     await download(asset.browser_download_url, downloaded);
     const confirmed = interactive ? await dialog.showMessageBox({
@@ -194,7 +220,7 @@ async function run (interactive) {
         message: `FloorWarp ${latest} 已下载，重启后替换本体，不需要重新安装。`
     }) : {response: 0};
     if (confirmed.response === 0) applyUpdate(downloaded);
-    return {status: 'downloaded', latest, file: downloaded};
+    return {status: 'downloaded', latest, current};
 }
 
 let running = false;
@@ -206,7 +232,7 @@ async function startAutoUpdate () {
     setTimeout(() => {
         if (running) return;
         running = true;
-        run(false).catch(() => {}).then(() => {
+        run('auto').catch(() => {}).then(() => {
             running = false;
         });
     }, 4000);
@@ -218,7 +244,8 @@ function registerUpdaterHandlers () {
         version: app.getVersion()
     }));
     ipcMain.handle('fw:update:set', (event, enabled) => writeConfig({autoUpdate: Boolean(enabled)}));
-    ipcMain.handle('fw:update:check', () => run(true));
+    ipcMain.handle('fw:update:check', (event, mode) => run(mode === 'interactive' ? 'interactive' : 'silent'));
+    ipcMain.handle('fw:update:apply', () => run('auto'));
     ipcMain.handle('fw:update:ask', async () => {
         const cfg = readConfig();
         if (typeof cfg.autoUpdate === 'boolean') return cfg;

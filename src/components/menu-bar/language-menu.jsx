@@ -15,6 +15,10 @@ import {selectLocale} from '../../reducers/locales.js';
 import styles from './settings-menu.css';
 
 import dropdownCaret from './dropdown-caret.svg';
+import {isDesktop} from '../../floorwarp/desktop.js';
+
+// 桌面版只保留常用的三种界面语言，避免在长列表里误点成高棉语、泰语之类看不懂的界面
+const DESKTOP_LOCALES = ['zh-cn', 'zh-tw', 'en'];
 
 class LanguageMenu extends React.PureComponent {
     constructor (props) {
@@ -92,6 +96,7 @@ class LanguageMenu extends React.PureComponent {
                 >
                     {
                         Object.keys(locales)
+                            .filter(locale => !isDesktop() || DESKTOP_LOCALES.includes(locale))
                             .map(locale => (
                                 <MenuItem
                                     key={locale}

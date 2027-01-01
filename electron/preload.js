@@ -61,7 +61,9 @@ contextBridge.exposeInMainWorld('floorwarpDesktop', {
     updater: {
         state: () => ipcRenderer.invoke('fw:update:state'),
         set: enabled => ipcRenderer.invoke('fw:update:set', enabled),
-        check: () => ipcRenderer.invoke('fw:update:check'),
+        check: () => ipcRenderer.invoke('fw:update:check', 'silent'),
+        checkInteractive: () => ipcRenderer.invoke('fw:update:check', 'interactive'),
+        apply: () => ipcRenderer.invoke('fw:update:apply'),
         ask: () => ipcRenderer.invoke('fw:update:ask')
     }
 });
