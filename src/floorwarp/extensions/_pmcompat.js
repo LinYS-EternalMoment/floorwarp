@@ -118,7 +118,12 @@ export const formatMessage = (message, values) => {
 };
 
 // 部分扩展用 createTranslate(vm) 生成翻译函数，这里退化成直出文案
-export const createTranslate = () => (message, values) => formatMessage(message, values);
+export const createTranslate = () => {
+    const translate = (message, values) => formatMessage(message, values);
+    // 上游会调 translate.setup(...) 注入语言包，这里直接忽略
+    translate.setup = () => translate;
+    return translate;
+};
 
 /**
  * 给 runtime 补上 PenguinMod 独有、当前 scratch-vm 没有的方法，只补缺失项。
@@ -145,6 +150,8 @@ const ARG_TYPES = new Set(Object.values(ArgumentType));
  */
 export const normalizeExtensionInfo = info => {
     if (!info || !Array.isArray(info.blocks)) return info;
+    // 上游有些块是跨扩展的 xml 注入块，本运行时没有对应原语，直接丢掉
+    info.blocks = info.blocks.filter(block => !(block && typeof block === 'object' && block.blockType === 'xml'));
     for (const block of info.blocks) {
         if (!block || typeof block !== 'object') continue;
         if (!block.blockType) block.blockType = BlockType.COMMAND;

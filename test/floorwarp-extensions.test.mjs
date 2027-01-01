@@ -20,6 +20,13 @@ import PM_COLOR from '../src/floorwarp/extensions/pmcolor/index.js';
 import PM_STRUCT from '../src/floorwarp/extensions/pmstruct/index.js';
 import PM_TIMER from '../src/floorwarp/extensions/pmtimer/index.js';
 import PM_TWEEN from '../src/floorwarp/extensions/pmtween/index.js';
+import PM_OPS from '../src/floorwarp/extensions/pmops/index.js';
+import PM_COLORS from '../src/floorwarp/extensions/pmcolors/index.js';
+import PM_TEMPVARS from '../src/floorwarp/extensions/pmtempvars/index.js';
+import PM_EVENTS from '../src/floorwarp/extensions/pmevents/index.js';
+import PM_TAILGATE from '../src/floorwarp/extensions/pmtailgate/index.js';
+import PM_CLONES from '../src/floorwarp/extensions/pmclones/index.js';
+import PM_PROTO from '../src/floorwarp/extensions/pmproto/index.js';
 
 const EXTENSIONS = [
     ['fwmath', FwMath],
@@ -35,9 +42,13 @@ const fakePmRuntime = () => ({
     on: () => {},
     getTargetForStage: () => ({isStage: true, variables: {}}),
     getEditingTarget: () => ({variables: {}}),
+    getTargets: () => [],
     ioDevices: {mouse: {getScratchX: () => 0, getScratchY: () => 0}, keyboard: {}},
     threads: [],
     registerSerializer: () => {},
+    registerCompiledExtensionBlocks: () => {},
+    requestRedraw: () => {},
+    startHats: () => {},
     serializers: {}
 });
 
@@ -52,7 +63,14 @@ const PORTED = [
     ['jwColor', PM_COLOR],
     ['jwStructs', PM_STRUCT],
     ['jgTimers', PM_TIMER],
-    ['jgTween', PM_TWEEN]
+    ['jgTween', PM_TWEEN],
+    ['pmOperatorsExpansion', PM_OPS],
+    ['pmColors', PM_COLORS],
+    ['pmTempVars', PM_TEMPVARS],
+    ['pmEventsExpansion', PM_EVENTS],
+    ['jgTailgating', PM_TAILGATE],
+    ['jgClones', PM_CLONES],
+    ['jwProto', PM_PROTO]
 ];
 
 test('每个扩展的 getInfo 结构合法', () => {

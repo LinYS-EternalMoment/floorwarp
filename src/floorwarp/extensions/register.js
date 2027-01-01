@@ -15,6 +15,13 @@ import PmColor from './pmcolor/index.js';
 import PmStruct from './pmstruct/index.js';
 import PmTimer from './pmtimer/index.js';
 import PmTween from './pmtween/index.js';
+import PmOps from './pmops/index.js';
+import PmColors from './pmcolors/index.js';
+import PmTempVars from './pmtempvars/index.js';
+import PmEvents from './pmevents/index.js';
+import PmTailgate from './pmtailgate/index.js';
+import PmClones from './pmclones/index.js';
+import PmProto from './pmproto/index.js';
 import {ensureRuntimeCompat, normalizeExtensionInfo} from './_pmcompat.js';
 
 // 本地内置扩展清单：id 与扩展中心列表、积木分类 id 保持一致
@@ -39,7 +46,14 @@ const PORTED = [
     ['jwColor', PmColor],
     ['jwStructs', PmStruct],
     ['jgTimers', PmTimer],
-    ['jgTween', PmTween]
+    ['jgTween', PmTween],
+    ['pmOperatorsExpansion', PmOps],
+    ['pmColors', PmColors],
+    ['pmTempVars', PmTempVars],
+    ['pmEventsExpansion', PmEvents],
+    ['jgTailgating', PmTailgate],
+    ['jgClones', PmClones],
+    ['jwProto', PmProto]
 ];
 
 /**

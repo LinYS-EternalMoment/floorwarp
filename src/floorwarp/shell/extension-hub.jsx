@@ -46,7 +46,14 @@ const CATALOG = [
     {id: 'jwInt', name: '大整数', group: '数据结构扩充', desc: '任意精度整数：加减乘除与进制转换'},
     {id: 'jwColor', name: '颜色对象', group: '数据结构扩充', desc: '用 HSV 对象存颜色，可淡入淡出与混合'},
     {id: 'jgTimers', name: '多计时器', group: '时间与缓动', desc: '同时开多个计时器，各自暂停与重置'},
-    {id: 'jgTween', name: '缓动', group: '时间与缓动', desc: '让数值平滑过渡，支持多种缓动曲线'}
+    {id: 'jgTween', name: '缓动', group: '时间与缓动', desc: '让数值平滑过渡，支持多种缓动曲线'},
+    {id: 'pmOperatorsExpansion', name: '运算扩充', group: '运算与逻辑', desc: '矩阵、单位、比较、字符串处理的进阶运算'},
+    {id: 'pmEventsExpansion', name: '事件扩充', group: '运算与逻辑', desc: '更细的触发条件与事件派发'},
+    {id: 'pmColors', name: '颜色运算', group: '运算与逻辑', desc: 'RGB、HSV、十六进制互转与混色计算'},
+    {id: 'pmTempVars', name: '临时变量', group: '数据结构扩充', desc: '随手存值的临时槽位，不污染项目变量'},
+    {id: 'jwProto', name: '对象原型', group: '数据结构扩充', desc: '给对象挂原型，做简易继承与复用'},
+    {id: 'jgClones', name: '克隆通信', group: '控制与克隆', desc: '克隆体与本体之间传消息、对号通信'},
+    {id: 'jgTailgating', name: '轨迹跟随', group: '控制与克隆', desc: '记录目标走过的位置，让角色按帧跟随'}
 ];
 
 const readFavs = () => {
