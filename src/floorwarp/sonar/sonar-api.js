@@ -1,5 +1,8 @@
 const STORAGE_KEY = 'fw.sonar.config';
 
+// 密钥里混进空格、换行时请求头会直接失效，这里统一去掉所有空白字符
+const cleanKey = key => String(key || '').replace(/\s+/g, '');
+
 const DEFAULT_CONFIG = {
     apiKey: '',
     baseUrl: 'https://api.openai.com/v1',
@@ -11,7 +14,11 @@ export const loadConfig = () => {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (!raw) return Object.assign({}, DEFAULT_CONFIG);
         const parsed = JSON.parse(raw);
-        return Object.assign({}, DEFAULT_CONFIG, parsed || {});
+        const merged = Object.assign({}, DEFAULT_CONFIG, parsed || {});
+        merged.apiKey = cleanKey(merged.apiKey);
+        merged.baseUrl = String(merged.baseUrl || '').trim();
+        merged.model = String(merged.model || '').trim();
+        return merged;
     } catch (e) {
         return Object.assign({}, DEFAULT_CONFIG);
     }
@@ -20,16 +27,16 @@ export const loadConfig = () => {
 export const saveConfig = config => {
     try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            apiKey: config.apiKey || '',
-            baseUrl: config.baseUrl || DEFAULT_CONFIG.baseUrl,
-            model: config.model || DEFAULT_CONFIG.model
+            apiKey: cleanKey(config.apiKey),
+            baseUrl: String(config.baseUrl || DEFAULT_CONFIG.baseUrl).trim(),
+            model: String(config.model || DEFAULT_CONFIG.model).trim()
         }));
     } catch (e) {
         // localStorage 写不进去时只是不记住，不影响本次使用
     }
 };
 
-export const isConfigured = config => Boolean(config && config.apiKey && config.baseUrl);
+export const isConfigured = config => Boolean(config && cleanKey(config.apiKey) && String(config.baseUrl || '').trim());
 
 const endpointOf = baseUrl => {
     const base = String(baseUrl || '').trim().replace(/\/+$/, '');
@@ -58,12 +65,13 @@ const postJson = async (url, headers, body) => {
 export const chat = async (config, messages) => {
     if (!isConfigured(config)) return {ok: false, error: '还没有配置 API 密钥和 API 网址'};
     const url = endpointOf(config.baseUrl);
+    const apiKey = cleanKey(config.apiKey);
     const headers = {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`
+        Authorization: `Bearer ${apiKey}`
     };
     const body = JSON.stringify({
-        model: config.model || DEFAULT_CONFIG.model,
+        model: String(config.model || DEFAULT_CONFIG.model).trim() || DEFAULT_CONFIG.model,
         messages,
         temperature: 0.2,
         stream: false
@@ -82,6 +90,8 @@ export const chat = async (config, messages) => {
         }
         if (res.status === 401) detail = `API 密钥不对或没有权限（401）${detail ? `：${detail}` : ''}`;
         else if (res.status === 404) detail = `API 网址不对（404），检查一下网址和模型名${detail ? `：${detail}` : ''}`;
+        else if (res.status === 429) detail = `模型当前访问量过大或额度已用完（429），稍后再试或换一个模型（如 glm-4-flash）${detail ? `：${detail}` : ''}`;
+        else if (res.status === 400) detail = `请求被拒绝（400），检查一下模型名是否正确${detail ? `：${detail}` : ''}`;
         return {ok: false, error: detail || `请求失败（${res.status || '无响应'}）`};
     }
     try {

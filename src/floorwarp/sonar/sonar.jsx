@@ -233,7 +233,7 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
     };
 
     const submitConfig = () => {
-        const apiKey = String(draft.apiKey || '').trim();
+        const apiKey = String(draft.apiKey || '').replace(/\s+/g, '');
         const baseUrl = String(draft.baseUrl || '').trim() || 'https://api.openai.com/v1';
         const model = String(draft.model || '').trim() || 'gpt-4o-mini';
         if (!apiKey) {
@@ -357,8 +357,8 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
         >
             <div className={styles.formTitle}>{configured ? 'API 设置' : '请输入 API 密钥'}</div>
             <div className={styles.formHint}>
-                首次使用 Sonar 需要先连接一个 AI 服务：支持 OpenAI 兼容接口（OpenAI、DeepSeek、通义千问、Kimi 等）。
-                没填之前不能开始对话，密钥只保存在这台电脑上。
+                首次使用 Sonar 需要先连接一个 AI 服务：支持 OpenAI 兼容接口（OpenAI、DeepSeek、智谱、通义千问、Kimi 等）。
+                密钥只保存在这台电脑上，粘贴时多带出的空格会自动去掉。
             </div>
             <label className={styles.field}>
                 <span className={styles.fieldLabel}>API 密钥</span>
