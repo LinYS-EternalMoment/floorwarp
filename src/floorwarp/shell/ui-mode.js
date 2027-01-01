@@ -26,17 +26,21 @@ export const MODE_INFO = {
 const VALID = new Set(MODE_IDS);
 
 /**
- * Mode requested via URL (?mode=godot|vscode|turbowarp), or null when the
- * chooser should be shown (the default on every launch).
+ * 启动时进入哪种界面模式：
+ * 1. URL 里指定了 ?mode=godot|vscode|turbowarp 就用它；
+ * 2. 否则直接进入上次选过的模式（选过之后不再每次弹模式选择页）；
+ * 3. 只有从没选过模式时返回 null，让用户选一次。
+ * 想换模式时点顶栏的「返回模式选择」按钮即可。
  */
 export const getInitialUiMode = () => {
     try {
         const params = new URLSearchParams(window.location.search);
         const mode = params.get('mode');
         if (VALID.has(mode)) return mode;
-        // 双击项目文件（带 project_url / project_title）时直接进入上次使用的模式，省掉选择页
+        const last = getLastUiMode();
+        if (last) return last;
         if (mode === 'last' || params.get('project_url') || params.get('project_title')) {
-            return getLastUiMode() || 'godot';
+            return 'godot';
         }
     } catch (e) {
         // ignore

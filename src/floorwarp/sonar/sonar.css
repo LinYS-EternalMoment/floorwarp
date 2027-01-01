@@ -15,7 +15,9 @@
   border-radius: 50%;
   border: 0;
   padding: 0;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -360,4 +362,522 @@
 .sendBtn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* ---------- 弹窗内部（悬浮球弹出的小窗） ---------- */
+
+.popupWrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+/* ---------- 工作区「Sonar」页签 ---------- */
+
+.tabHost {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+}
+
+.tabWrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  height: 100%;
+  background: var(--fw-bg, #eef3fb);
+  color: var(--fw-text, #575e75);
+  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  overflow: hidden;
+}
+
+.side {
+  flex: 0 0 232px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px 12px;
+  border-right: 1px solid var(--fw-border-soft, rgba(0, 0, 0, 0.1));
+  background: var(--fw-panel, #ffffff);
+  min-height: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 12px;
+  flex: none;
+}
+
+.mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(140deg, #8b6bff 0%, #5b3df5 60%, #3b22c9 100%);
+  flex: none;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brandTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fw-text, #575e75);
+}
+
+.brandSub {
+  font-size: 11px;
+  color: var(--fw-muted, rgba(87, 94, 117, 0.75));
+}
+
+.newChatBtn {
+  flex: none;
+  height: 34px;
+  margin: 0 2px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--fw-accent, #855cd6);
+  background: transparent;
+  color: var(--fw-accent-strong, #714eb6);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.newChatBtn:hover {
+  background: var(--fw-accent-soft, rgba(133, 92, 214, 0.12));
+}
+
+.sideLabel {
+  flex: none;
+  padding: 0 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fw-muted, rgba(87, 94, 117, 0.75));
+}
+
+.sideScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sideEmpty {
+  padding: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fw-muted, rgba(87, 94, 117, 0.75));
+}
+
+.sideFoot {
+  flex: none;
+  padding: 10px 8px 0;
+  font-size: 11px;
+  color: var(--fw-muted, rgba(87, 94, 117, 0.75));
+  border-top: 1px solid var(--fw-border-soft, rgba(0, 0, 0, 0.1));
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatItem,
+.chatItemActive {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 2px 4px 2px 2px;
+}
+
+.chatItem:hover {
+  background: var(--fw-accent-soft, rgba(133, 92, 214, 0.1));
+}
+
+.chatItemActive {
+  background: var(--fw-accent-soft, rgba(133, 92, 214, 0.16));
+  border-color: var(--fw-accent, #855cd6);
+}
+
+.chatPick {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--fw-text, #575e75);
+}
+
+.chatPickTitle {
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatPickSub {
+  font-size: 11px;
+  color: var(--fw-muted, rgba(87, 94, 117, 0.75));
+}
+
+.chatRename {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--fw-accent, #855cd6);
+  background: var(--fw-panel, #ffffff);
+  color: var(--fw-text, #575e75);
+  font-size: 12.5px;
+  outline: none;
+  font-family: inherit;
+}
+
+.chatIconBtn {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fw-muted, rgba(87, 94, 117, 0.75));
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chatIconBtn:hover {
+  background: var(--fw-accent-soft, rgba(133, 92, 214, 0.18));
+  color: var(--fw-accent-strong, #714eb6);
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 14px;
+  background: #f7f7fb;
+}
+
+.topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 2px;
+}
+
+.topTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f2330;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+
+.topMeta {
+  font-size: 11.5px;
+  color: #7a7e91;
+  flex: none;
+}
+
+.topSpacer {
+  flex: 1 1 auto;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #3a3d52;
+  cursor: pointer;
+  flex: none;
+  user-select: none;
+}
+
+.barBtn {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--fw-border, rgba(0, 0, 0, 0.15));
+  background: var(--fw-panel, #ffffff);
+  color: var(--fw-text, #575e75);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.barBtn:hover {
+  border-color: var(--fw-accent, #855cd6);
+}
+
+.tabWrap .messages {
+  border-radius: 12px;
+  border: 1px solid #e6e4f2;
+}
+
+/* ---------- 未配置 API 时的引导 ---------- */
+
+.needSetup {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px dashed #cfc8f5;
+  border-radius: 14px;
+  margin-top: 6px;
+}
+
+.needTitle {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1d1b3a;
+}
+
+.needText {
+  max-width: 360px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #6b6f80;
+}
+
+.needSetup .primaryBtn {
+  min-width: 140px;
+  margin-top: 2px;
+  padding: 0 18px;
+}
+
+/* ---------- 表单按钮行 / 快捷提问 / 批量写入 ---------- */
+
+.formActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ghostBtn {
+  flex: none;
+  height: 36px;
+  border: 1px solid #d7d9e6;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #3a3d52;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ghostBtn:hover {
+  border-color: #6b4df7;
+}
+
+.suggestRow {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 8px;
+  background: #f7f7fb;
+}
+
+.tabWrap .suggestRow {
+  background: transparent;
+  padding: 0 2px 8px;
+}
+
+.suggestChip {
+  border: 1px solid #d9d3fb;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #4b35c9;
+  font-size: 12px;
+  padding: 5px 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.suggestChip:hover {
+  border-color: #6b4df7;
+  background: #f3efff;
+}
+
+.batchBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  margin: 6px 0 4px;
+  border-radius: 9px;
+  background: #ece7ff;
+}
+
+.batchText {
+  flex: 1 1 auto;
+  font-size: 12px;
+  color: #3c2bb3;
+}
+
+.batchBtn {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: #5b3df5;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.batchBtn:hover {
+  filter: brightness(1.08);
+}
+
+.msgActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.linkBtn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #5b3df5;
+  font-size: 11.5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.linkBtn:hover {
+  text-decoration: underline;
+}
+
+.linkBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- 弹窗顶部的对话切换条 ---------- */
+
+.popTop {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #f0edff;
+  border-bottom: 1px solid #e2dcfb;
+}
+
+.popChatsBtn,
+.popNewBtn {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid #d5cdfb;
+  background: #ffffff;
+  color: #4b35c9;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.popChatsBtn:hover,
+.popNewBtn:hover {
+  border-color: #6b4df7;
+}
+
+.popTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  color: #3a3d52;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popList {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 100%;
+  z-index: 5;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2dcfb;
+  box-shadow: 0 12px 30px rgba(23, 18, 60, 0.22);
+}
+
+.popList .chatPick {
+  color: #1f2330;
+}
+
+.popList .chatItem:hover {
+  background: #f3efff;
+}
+
+.popList .chatItemActive {
+  background: #ece7ff;
+  border-color: #7a58ff;
+}
+
+.popList .chatIconBtn {
+  color: #6b6f80;
+}
+
+.popList .chatRename {
+  border-color: #6b4df7;
+  color: #1f2330;
 }

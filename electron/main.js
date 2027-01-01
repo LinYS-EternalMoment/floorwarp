@@ -747,6 +747,29 @@ const createWindow = async () => {
         server.close();
     });
 
+    // 关闭按钮「时灵时不灵」的根因：项目有未保存改动时页面挂了 beforeunload 拦截，
+    // Electron 收到后会把 window.close() 悄悄取消，所以改过东西就关不掉。
+    // 这里接住这次拦截，弹一个原生确认框，让用户自己决定要不要丢掉改动。
+    mainWindow.webContents.on('will-prevent-unload', event => {
+        let choice = 1;
+        try {
+            choice = dialog.showMessageBoxSync(mainWindow, {
+                type: 'warning',
+                buttons: ['取消', '不保存并关闭'],
+                defaultId: 0,
+                cancelId: 0,
+                noLink: true,
+                title: 'FloorWarp',
+                message: '项目还有没保存的改动',
+                detail: '直接关闭会丢掉这些改动。想保留就先点「取消」，再用「文件 → 保存到电脑」保存。'
+            });
+        } catch (e) {
+            choice = 1;
+        }
+        // 选「不保存并关闭」时忽略 beforeunload，让窗口正常关掉
+        if (choice === 1) event.preventDefault();
+    });
+
     mainWindow.webContents.setWindowOpenHandler(({url}) => {
         if (/^https?:/i.test(url)) shell.openExternal(url);
         return {action: 'deny'};
