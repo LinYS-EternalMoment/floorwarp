@@ -1,6 +1,6 @@
 {
   "name": "floorwarp-gui",
-  "version": "1.0.10",
+  "version": "1.0.12",
   "description": "FloorWarp GUI - Scratch 3.0 based editor with 3D sprites, 3D modeler, physics and Godot-inspired features",
   "author": "Massachusetts Institute of Technology",
   "license": "GPL-3.0",
@@ -157,15 +157,21 @@
       "target": [
         {
           "target": "dir",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },

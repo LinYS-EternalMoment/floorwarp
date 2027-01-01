@@ -2,7 +2,7 @@
 // - 内置静态服务器加载编辑器（与网页版行为一致，支持 SharedArrayBuffer 等特性）
 // - 无边框窗口 + 自绘标题栏，呈现为真正的桌面软件而不是浏览器页面
 // - 通过 IPC 调用本机 git，实现项目版本控制
-const {app, BrowserWindow, dialog, ipcMain, Menu, screen, shell} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, session} = require('electron');
 const {execFile, spawn} = require('child_process');
 const fs = require('fs');
 const http = require('http');
@@ -800,6 +800,14 @@ if (!app.requestSingleInstanceLock()) {
     app.whenReady().then(async () => {
         app.setAppUserModelId('org.floorwarp.desktop');
         Menu.setApplicationMenu(null);
+
+        // 内置服务器每次升级都会换掉分块文件名，旧的 HTTP 缓存会让页面拿旧块名去请求，
+        // 服务器返回 404、脚本被 MIME 检查拒绝执行，最终整页白屏。启动时清一次即可根治。
+        try {
+            await session.defaultSession.clearCache();
+        } catch (e) {
+            console.error('[FloorWarp] 清缓存失败', e);
+        }
 
         if (app.isPackaged) {
             const devRoot = path.join(__dirname, '..', 'build');
