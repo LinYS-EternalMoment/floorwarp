@@ -1,2 +1,0 @@
-"use strict";(Array.isArray(self.webpackChunkfloorwarp_gui)?self.webpackChunkfloorwarp_gui:self.webpackChunkfloorwarp_gui=[]).push([[3229],{58538(r,s,u){async function a({addon:r}){r.tab.redux.dispatch({type:"tw/SET_CLOUD",cloud:!1})}u.r(s),u.d(s,{resources:()=>e}),u.dn(a);const e={"userscript.js":a}}}]);
-//# sourceMappingURL=addon-entry-tw-disable-cloud-variables.js.map

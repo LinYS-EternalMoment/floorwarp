@@ -1,2 +1,0 @@
-"use strict";(Array.isArray(self.webpackChunkfloorwarp_gui)?self.webpackChunkfloorwarp_gui:self.webpackChunkfloorwarp_gui=[]).push([[4791],{73618(o,s,r){async function e({addon:o,console:s}){const r=await o.tab.traps.getBlockly(),e=r.BlockSvg.prototype.bumpNeighbours_;r.BlockSvg.prototype.bumpNeighbours_=function(){o.self.disabled&&e.call(this)}}r.r(s),r.d(s,{resources:()=>a}),r.dn(e);const a={"userscript.js":e}}}]);
-//# sourceMappingURL=addon-entry-no-script-bumping.js.map

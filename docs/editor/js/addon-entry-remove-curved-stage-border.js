@@ -1,2 +1,0 @@
-"use strict";(Array.isArray(self.webpackChunkfloorwarp_gui)?self.webpackChunkfloorwarp_gui:self.webpackChunkfloorwarp_gui=[]).push([[7811],{50716(r,s,e){e.r(s);const a={"remove-borders.css":e(76681).A};e.d(s,["resources",0,a])},76681(r,s,e){var a=e(31601),n=e.n(a),o=e(76314),p=e.n(o)()(n());p.push([r.id,'[class*="stage_stage"] {\n  border-radius: 0rem !important;\n}\n\n[class*="stage_green-flag-overlay-wrapper"] {\n  border-radius: 0rem !important;\n}\n',""]);const u=p;e.d(s,["A",0,u])}}]);
-//# sourceMappingURL=addon-entry-remove-curved-stage-border.js.map
