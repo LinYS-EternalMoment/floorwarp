@@ -100,16 +100,23 @@
     z-index: $z-index-menu-bar;
 }
 
-.feedback-link {
-    color: $menu-bar-background;
+.feedback-link,
+.feedback-link:link,
+.feedback-link:visited {
+    color: $menu-bar-foreground !important;
     text-decoration: none;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto;
 }
 
 .feedback-button {
     background-color: transparent;
     border: 0;
     box-shadow: none;
-    color: inherit;
+    color: $menu-bar-foreground !important;
+    visibility: visible !important;
+    opacity: 1 !important;
     height: 34px;
 }
 

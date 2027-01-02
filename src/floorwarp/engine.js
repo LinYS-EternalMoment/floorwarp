@@ -35,6 +35,10 @@ export const DEFAULT_WORLD = {
     skyTop: null,
     skyBottom: null,
     particleGravity: 6,
+    postBloom: false,
+    postBloomStrength: 0.6,
+    postSSAO: false,
+    postFXAA: false,
     lights: []
 };
 
@@ -226,7 +230,9 @@ export const getState = target => {
             label3d: null,
             opacity: 100,
             texture: null,
-            visible3d: true
+            visible3d: true,
+            layer: 0,
+            collisionMask: DEFAULT_COLLISION_MASK
         };
     }
     return target.fwState;
@@ -1303,6 +1309,146 @@ export const api = {
         return targetsOverlap(target, other);
     },
 
+    /* ---- 角色控制器 / 输入 ---- */
+    moveWithCollide3D (vm, target, dx, dy, dz) {
+        if (!is3DTarget(target)) return false;
+        const result = moveWithCollision(vm, target, toNumber(dx, 0), toNumber(dy, 0), toNumber(dz, 0));
+        const blocked = result.blocked.x || result.blocked.y || result.blocked.z;
+        if (blocked) notify(vm);
+        return blocked;
+    },
+    isOnFloor3D (vm, target) {
+        return isTargetOnFloor(vm, target);
+    },
+    setVelocityY3D (vm, target, value) {
+        if (!is3DTarget(target)) return;
+        const state = getState(target);
+        if (!state) return;
+        state.vy = toNumber(value, 0);
+        notify(vm);
+    },
+    getVelocityY3D (target) {
+        if (!target) return 0;
+        const state = getState(target);
+        return state ? toNumber(state.vy, 0) : 0;
+    },
+    gamepadConnected3D (vm, target, pad) {
+        return Boolean(readGamepad(listGamepads(), toNumber(pad, 0)));
+    },
+    gamepadAxis3D (vm, target, axis, pad) {
+        const gamepad = readGamepad(listGamepads(), toNumber(pad, 0));
+        if (!gamepad || !Array.isArray(gamepad.axes) || gamepad.axes.length === 0) return 0;
+        const index = clamp(Math.round(toNumber(axis, 0)), 0, gamepad.axes.length - 1);
+        const value = Number(gamepad.axes[index]);
+        return Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
+    },
+    gamepadButton3D (vm, target, button, pad) {
+        const gamepad = readGamepad(listGamepads(), toNumber(pad, 0));
+        if (!gamepad || !Array.isArray(gamepad.buttons) || gamepad.buttons.length === 0) return false;
+        const index = clamp(Math.round(toNumber(button, 0)), 0, gamepad.buttons.length - 1);
+        const held = gamepad.buttons[index];
+        return Boolean(held && (held.pressed || toNumber(held.value, 0) > 0.5));
+    },
+    captureMouse3D (vm, target) {
+        bindInputListeners();
+        const canvas = get3DCanvas();
+        if (canvas && typeof canvas.requestPointerLock === 'function') {
+            try {
+                const request = canvas.requestPointerLock();
+                if (request && typeof request.catch === 'function') request.catch(() => {});
+            } catch (e) {
+                // 浏览器拒绝（如无用户手势）时静默失败
+            }
+        }
+    },
+    releaseMouse3D (vm, target) {
+        if (typeof document !== 'undefined' && document.exitPointerLock) {
+            document.exitPointerLock();
+        }
+        fwInput.mouseDX = 0;
+        fwInput.mouseDY = 0;
+    },
+    isMouseCaptured3D (vm, target) {
+        bindInputListeners();
+        return typeof document !== 'undefined' && document.pointerLockElement !== null;
+    },
+    mouseDeltaX3D (vm, target) {
+        bindInputListeners();
+        const value = fwInput.mouseDX;
+        fwInput.mouseDX = 0;
+        return value;
+    },
+    mouseDeltaY3D (vm, target) {
+        bindInputListeners();
+        const value = fwInput.mouseDY;
+        fwInput.mouseDY = 0;
+        return value;
+    },
+    setLayer3D (vm, target, layer) {
+        if (!is3DTarget(target)) return;
+        const state = getState(target);
+        if (!state) return;
+        state.layer = clamp(Math.round(toNumber(layer, 0)), 0, 15);
+        notify(vm);
+    },
+    getLayer3D (target) {
+        if (!target) return 0;
+        const state = getState(target);
+        return state ? Math.round(toNumber(state.layer, 0)) : 0;
+    },
+    setCollisionMask3D (vm, target, mask) {
+        if (!is3DTarget(target)) return;
+        const state = getState(target);
+        if (!state) return;
+        state.collisionMask = Math.max(0, Math.round(toNumber(mask, DEFAULT_COLLISION_MASK))) & 0xffff;
+        notify(vm);
+    },
+    getCollisionMask3D (target) {
+        if (!target) return DEFAULT_COLLISION_MASK;
+        const state = getState(target);
+        return state ? Math.round(toNumber(state.collisionMask, DEFAULT_COLLISION_MASK)) : DEFAULT_COLLISION_MASK;
+    },
+    setPostSettings (vm, patch = {}) {
+        const values = {};
+        if (typeof patch.postBloom !== 'undefined') values.postBloom = Boolean(patch.postBloom);
+        if (typeof patch.postBloomStrength !== 'undefined') {
+            values.postBloomStrength = clamp(toNumber(patch.postBloomStrength, 0.6), 0, 3);
+        }
+        if (typeof patch.postSSAO !== 'undefined') values.postSSAO = Boolean(patch.postSSAO);
+        if (typeof patch.postFXAA !== 'undefined') values.postFXAA = Boolean(patch.postFXAA);
+        if (Object.keys(values).length) setWorldValues(vm, values);
+    },
+    getPostSettings (vm) {
+        const world = getEffectiveWorld(vm);
+        return {
+            postBloom: Boolean(world.postBloom),
+            postBloomStrength: clamp(toNumber(world.postBloomStrength, 0.6), 0, 3),
+            postSSAO: Boolean(world.postSSAO),
+            postFXAA: Boolean(world.postFXAA)
+        };
+    },
+    setDebugSettings (vm, patch = {}) {
+        if (!vm) return;
+        const debug = vm._fwDebug || (vm._fwDebug = {slowMotionMs: 0, stepHighlight: false});
+        if (typeof patch.slowMotionMs !== 'undefined') {
+            debug.slowMotionMs = clamp(Math.round(toNumber(patch.slowMotionMs, 0)), 0, 2000);
+        }
+        if (typeof patch.stepHighlight !== 'undefined') {
+            debug.stepHighlight = Boolean(patch.stepHighlight);
+        }
+        if (vm.runtime) {
+            vm.runtime._fwSlowMotionMs = debug.slowMotionMs;
+            vm.runtime._fwStepHighlight = debug.stepHighlight;
+        }
+    },
+    getDebugSettings (vm) {
+        const debug = (vm && vm._fwDebug) || {slowMotionMs: 0, stepHighlight: false};
+        return {
+            slowMotionMs: clamp(Math.round(toNumber(debug.slowMotionMs, 0)), 0, 2000),
+            stepHighlight: Boolean(debug.stepHighlight)
+        };
+    },
+
     /* ---- 粒子爆发 ---- */
     burstParticles (vm, target, count, color, speed, life) {
         if (!is3DTarget(target)) return;
@@ -1407,7 +1553,7 @@ const TARGET_GETTERS = [
     'getMetalness', 'getPartCount',
     'getFacingAxis', 'isFalling', 'getGroundHeight', 'getAirDrag', 'getMass',
     'getVisible3D', 'getEmissive', 'getWireframe', 'getFlatShading',
-    'getLabel3D', 'getMaterialMode', 'isTweening', 'isAnimating', 'getAnimationTime', 'getAnimationName'
+    'getLabel3D', 'getMaterialMode', 'isTweening', 'isAnimating', 'getAnimationTime', 'getAnimationName', 'getVelocityY3D', 'getLayer3D', 'getCollisionMask3D'
 ];
 TARGET_GETTERS.forEach(name => {
     const getter = api[name];
@@ -1490,7 +1636,48 @@ const isValidRayDirection = (dx, dy, dz) => (
     (dx * dx + dy * dy + dz * dz) > 1e-18
 );
 
-/** 从 target 的几何中心沿方向 (dx,dy,dz) 发射射线，返回命中的最近 3D 角色（自身除外） */
+/** 默认碰撞掩码：16 层全开 */
+export const DEFAULT_COLLISION_MASK = 0xffff;
+
+const dot3 = (u, v) => u.x * v.x + u.y * v.y + u.z * v.z;
+
+/**
+ * three.js Euler 'XYZ'（M = RX·RY·RZ，角度制）的三个列向量，即本地轴在世界系的方向。
+ * 与 three-runtime 的 rotation.set(rx, ry, rz) 约定一致。
+ */
+export const eulerBasis = (rxDeg, ryDeg, rzDeg) => {
+    const rad = Math.PI / 180;
+    const a = Math.cos(toNumber(rxDeg, 0) * rad);
+    const b = Math.sin(toNumber(rxDeg, 0) * rad);
+    const c = Math.cos(toNumber(ryDeg, 0) * rad);
+    const d = Math.sin(toNumber(ryDeg, 0) * rad);
+    const e = Math.cos(toNumber(rzDeg, 0) * rad);
+    const f = Math.sin(toNumber(rzDeg, 0) * rad);
+    return [
+        {x: c * e, y: a * f + b * d * e, z: b * f - a * d * e},
+        {x: -c * f, y: a * e - b * d * f, z: b * e + a * d * f},
+        {x: d, y: -b * c, z: a * c}
+    ];
+};
+
+/** 射线 vs 旋转后的盒（OBB）：把射线变换到本地系再走 slab 求交 */
+export const raycastObb = (origin, dir, center, half, basis) => {
+    const o = {x: origin.x - center.x, y: origin.y - center.y, z: origin.z - center.z};
+    const localOrigin = {x: dot3(o, basis[0]), y: dot3(o, basis[1]), z: dot3(o, basis[2])};
+    const localDir = {x: dot3(dir, basis[0]), y: dot3(dir, basis[1]), z: dot3(dir, basis[2])};
+    return raycastAabb(localOrigin, localDir, {x: 0, y: 0, z: 0}, half);
+};
+
+/** 自己的碰撞掩码是否包含对方的碰撞层 */
+const layerAllows = (self, other) => {
+    const selfState = getState(self);
+    const otherState = getState(other);
+    const mask = Math.round(toNumber(selfState ? selfState.collisionMask : DEFAULT_COLLISION_MASK, DEFAULT_COLLISION_MASK));
+    const layer = Math.round(toNumber(otherState ? otherState.layer : 0, 0));
+    return ((mask >> layer) & 1) === 1;
+};
+
+/** 从 target 的几何中心沿方向 (dx,dy,dz) 发射射线，返回命中的最近 3D 角色（自身除外，按层掩码过滤，旋转目标用 OBB） */
 export const raycastFromTarget = (vm, target, dx, dy, dz, maxDist) => {
     if (!is3DTarget(target) || !isValidRayDirection(dx, dy, dz)) return null;
     const max = Math.max(0, toNumber(maxDist, 100));
@@ -1503,9 +1690,17 @@ export const raycastFromTarget = (vm, target, dx, dy, dz, maxDist) => {
     for (let i = 0; i < targets.length; i++) {
         const other = targets[i];
         if (!other || other === target || other.isStage || !other.visible || !is3DTarget(other)) continue;
+        if (!layerAllows(target, other)) continue;
         const box = getWorldBounds(other);
         if (!box) continue;
-        const t = raycastAabb(origin, dir, box.center, box.half);
+        const otherState = getState(other);
+        let t;
+        if (otherState && (otherState.rx || otherState.ry || otherState.rz)) {
+            const basis = eulerBasis(otherState.rx, otherState.ry, otherState.rz);
+            t = raycastObb(origin, dir, box.center, box.half, basis);
+        } else {
+            t = raycastAabb(origin, dir, box.center, box.half);
+        }
         if (t !== null && t <= max && (!best || t < best.distance)) {
             best = {target: other, distance: t};
         }
@@ -1513,14 +1708,160 @@ export const raycastFromTarget = (vm, target, dx, dy, dz, maxDist) => {
     return best;
 };
 
+/** 两组 AABB（center + half）是否相交 */
+export const aabbOverlap = (centerA, halfA, centerB, halfB) => (
+    Math.abs(centerA.x - centerB.x) < halfA.x + halfB.x &&
+    Math.abs(centerA.y - centerB.y) < halfA.y + halfB.y &&
+    Math.abs(centerA.z - centerB.z) < halfA.z + halfB.z
+);
+
 /** 两个 3D 角色的 AABB 是否重叠 */
 export const targetsOverlap = (a, b) => {
     const boxA = getWorldBounds(a);
     const boxB = getWorldBounds(b);
     if (!boxA || !boxB) return false;
-    return Math.abs(boxA.center.x - boxB.center.x) < boxA.half.x + boxB.half.x &&
-        Math.abs(boxA.center.y - boxB.center.y) < boxA.half.y + boxB.half.y &&
-        Math.abs(boxA.center.z - boxB.center.z) < boxA.half.z + boxB.half.z;
+    return aabbOverlap(boxA.center, boxA.half, boxB.center, boxB.half);
+};
+
+/** 收集场景里除自身外的可见 3D 角色 */
+export const otherVisible3DTargets = (vm, target) => {
+    const targets = (vm && vm.runtime && vm.runtime.targets) || [];
+    const result = [];
+    for (let i = 0; i < targets.length; i++) {
+        const other = targets[i];
+        if (!other || other === target || other.isStage || !other.visible || !is3DTarget(other)) continue;
+        result.push(other);
+    }
+    return result;
+};
+
+/**
+ * 逐轴移动 + AABB 碰撞回退（Godot move_and_slide 的简化版）。
+ * 沿 X → Y → Z 依次尝试；每轴按 0.25 世界单位分步推进（最多 32 步），
+ * 碰到阻挡时停在上一个无重叠的位置，不会瞬移穿过薄障碍。
+ * 只考虑对方碰撞层 ∈ 自己碰撞掩码的角色。
+ * 返回 {blocked: {x, y, z}}，并直接把最终位置写回 target / state。
+ */
+export const moveWithCollision = (vm, target, dx, dy, dz) => {
+    const state = getState(target);
+    const unit = UNIT_PIXELS;
+    const start = {
+        x: toNumber(target.x, 0),
+        y: toNumber(target.y, 0),
+        z: state ? toNumber(state.z, 0) : 0
+    };
+    const want = {
+        x: start.x + toNumber(dx, 0) * unit,
+        y: start.y + toNumber(dy, 0) * unit,
+        z: start.z + toNumber(dz, 0)
+    };
+    const others = otherVisible3DTargets(vm, target).filter(other => layerAllows(target, other));
+    const blocked = {x: false, y: false, z: false};
+    const pos = {x: start.x, y: start.y, z: start.z};
+    const apply = next => {
+        target.x = next.x;
+        target.y = next.y;
+        if (state) state.z = next.z;
+    };
+    const hitsAnything = () => {
+        const boxSelf = getWorldBounds(target);
+        if (!boxSelf) return false;
+        return others.some(other => {
+            const boxOther = getWorldBounds(other);
+            return boxOther ? aabbOverlap(boxSelf.center, boxSelf.half, boxOther.center, boxOther.half) : false;
+        });
+    };
+    for (const axis of ['x', 'y', 'z']) {
+        const delta = want[axis] - pos[axis];
+        if (Math.abs(delta) < 1e-9) continue;
+        // 单位：x/y 用像素，z 用世界单位；步长统一 0.25 世界单位（15px）
+        const axisDeltaWorld = axis === 'z' ? delta : delta / unit;
+        const steps = clamp(Math.ceil(Math.abs(axisDeltaWorld) / 0.25), 1, 32);
+        const inc = delta / steps;
+        for (let i = 0; i < steps; i++) {
+            const next = {x: pos.x, y: pos.y, z: pos.z};
+            next[axis] += inc;
+            apply(next);
+            if (hitsAnything()) {
+                apply(pos);
+                blocked[axis] = true;
+                break;
+            }
+            pos[axis] = next[axis];
+        }
+    }
+    return {blocked};
+};
+
+/** 地面判定：贴地（0.15 容差）或脚下一个细探测盒压在其他角色顶上 */
+export const isTargetOnFloor = (vm, target) => {
+    if (!is3DTarget(target)) return false;
+    const state = getState(target);
+    const bounds = getBounds(target);
+    if (!state || !bounds) return false;
+    const bottom = target.y / UNIT_PIXELS - bounds.hy;
+    if (bottom - toNumber(state.ground, DEFAULT_GROUND_Y) <= 0.15) return true;
+    const world = getWorldBounds(target);
+    if (!world) return false;
+    const probe = {
+        center: {x: world.center.x, y: world.center.y - world.half.y - 0.06, z: world.center.z},
+        half: {x: world.half.x * 0.9, y: 0.06, z: world.half.z * 0.9}
+    };
+    const others = otherVisible3DTargets(vm, target).filter(other => layerAllows(target, other));
+    return others.some(other => {
+        const boxOther = getWorldBounds(other);
+        return boxOther ? aabbOverlap(probe.center, probe.half, boxOther.center, boxOther.half) : false;
+    });
+};
+
+/* ---- 输入（手柄 / 鼠标捕获）---- */
+
+const fwInput = {
+    listenersBound: false,
+    mouseDX: 0,
+    mouseDY: 0
+};
+
+const bindInputListeners = () => {
+    if (fwInput.listenersBound || typeof document === 'undefined') return;
+    fwInput.listenersBound = true;
+    document.addEventListener('mousemove', event => {
+        if (typeof document === 'undefined' || !document.pointerLockElement) return;
+        fwInput.mouseDX += event.movementX || 0;
+        fwInput.mouseDY += event.movementY || 0;
+    });
+    document.addEventListener('pointerlockchange', () => {
+        if (typeof document !== 'undefined' && !document.pointerLockElement) {
+            fwInput.mouseDX = 0;
+            fwInput.mouseDY = 0;
+        }
+    });
+};
+
+const get3DCanvas = () => {
+    if (typeof document === 'undefined') return null;
+    const layer = document.querySelector('.floorwarp3d-layer');
+    return layer ? layer.querySelector('canvas') : null;
+};
+
+/** 在手柄列表里选择指定序号的手柄；序号非法时回退到第一个已连接手柄 */
+export const readGamepad = (pads, padIndex) => {
+    if (!Array.isArray(pads)) return null;
+    const index = Math.round(toNumber(padIndex, 0));
+    if (index >= 0 && index < pads.length && pads[index]) return pads[index];
+    for (let i = 0; i < pads.length; i++) {
+        if (pads[i]) return pads[i];
+    }
+    return null;
+};
+
+const listGamepads = () => {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return [];
+    try {
+        return Array.from(navigator.getGamepads() || []).filter(Boolean);
+    } catch (e) {
+        return [];
+    }
 };
 
 const DEFAULT_BOUNDS = {hx: 1, hy: 1, hz: 1, halfY: 1};
@@ -1744,7 +2085,8 @@ export const normalizeAnimationClip = (clip, index = 0) => {
         ANIMATION_MIN_DURATION,
         ANIMATION_MAX_DURATION
     );
-    const rawTracks = source.tracks && typeof source.tracks === 'object' ? source.tracks : {};
+    const skeletal = source.skeletal === true;
+    const rawTracks = !skeletal && source.tracks && typeof source.tracks === 'object' ? source.tracks : {};
     const tracks = {};
     ANIMATION_PROPERTIES.forEach(prop => {
         const rawKeys = Array.isArray(rawTracks[prop]) ? rawTracks[prop] : [];
@@ -1772,6 +2114,7 @@ export const normalizeAnimationClip = (clip, index = 0) => {
         name: String(source.name || `动画 ${index + 1}`).slice(0, 40),
         duration,
         loop: source.loop !== false,
+        skeletal,
         tracks
     };
 };
@@ -1916,6 +2259,7 @@ export const removeAnimationKeyframe = (target, clipId, prop, time) => {
 /** 在任意时刻采样动画：返回该时间点被关键帧驱动的属性值（未驱动的属性不出现） */
 export const sampleAnimationClip = (clip, time) => {
     if (!clip || !clip.tracks) return {};
+    if (clip.skeletal) return {}; // 骨骼片段由 three-runtime 的 AnimationMixer 驱动
     const duration = Math.max(0.001, toNumber(clip.duration, DEFAULT_ANIMATION_DURATION));
     const t = clamp(toNumber(time, 0), 0, duration);
     const pose = {};

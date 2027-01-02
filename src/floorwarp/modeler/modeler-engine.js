@@ -163,6 +163,8 @@ export default class ModelerEngine {
     }
 
     handleResize () {
+        // 卸载/重建瞬间 ResizeObserver 或 window resize 仍可能触发，容器缺失时直接跳过
+        if (!this.container || !this.renderer) return;
         const width = this.container.clientWidth || 1;
         const height = this.container.clientHeight || 1;
         this.renderer.setSize(width, height, false);

@@ -29,6 +29,7 @@ import {
     parseOBJ
 } from './mesh-ops.js';
 import {importGLTF, exportGLB} from './gltf-io.js';
+import {extractSkeletonAsset} from './gltf-skin.js';
 import downloadBlob from '../../lib/download-blob';
 import styles from './modeler.css';
 
@@ -640,8 +641,17 @@ export default class FloorWarpModeler extends React.Component {
         if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
             const reader = new FileReader();
             reader.onload = () => {
-                importGLTF(reader.result, file.name.replace(/\.[^.]+$/, '')).then(objects => {
-                    this.appendImportedObjects(objects, `已导入 ${file.name}（${objects.length} 个部件）`);
+                Promise.all([
+                    importGLTF(reader.result, file.name.replace(/\.[^.]+$/, '')),
+                    extractSkeletonAsset(reader.result).catch(() => null)
+                ]).then(([objects, skeletonData]) => {
+                    const suffix = skeletonData ? '，含骨骼动画' : '';
+                    this.appendImportedObjects(objects, `已导入 ${file.name}（${objects.length} 个部件）${suffix}`);
+                    if (skeletonData) {
+                        const next = deepClone(this.state.model);
+                        next.skeletonData = skeletonData;
+                        this.commitModel(next, {});
+                    }
                 }).catch(error => {
                     this.setState({importMessage: `导入失败：${error && error.message ? error.message : '无法解析'}`});
                 });

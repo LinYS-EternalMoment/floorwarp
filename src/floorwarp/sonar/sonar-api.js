@@ -38,6 +38,14 @@ export const saveConfig = config => {
 
 export const isConfigured = config => Boolean(config && cleanKey(config.apiKey) && String(config.baseUrl || '').trim());
 
+/** 旧版测试用模拟服务返回的固定调试文本，不是真实模型回答 */
+export const isMockDebugReply = content => {
+    const s = String(content || '');
+    if (/模拟回复[：:]\s*已收到/.test(s)) return true;
+    if (/当前模型名是/.test(s) && /max_tokens/.test(s)) return true;
+    return false;
+};
+
 const endpointOf = baseUrl => {
     const base = String(baseUrl || '').trim().replace(/\/+$/, '');
     if (/\/chat\/completions$/i.test(base)) return base;
@@ -82,7 +90,7 @@ export const chat = async (config, messages) => {
         model: String(config.model || DEFAULT_CONFIG.model).trim() || DEFAULT_CONFIG.model,
         messages,
         temperature: 0.1,
-        max_tokens: 1800,
+        max_tokens: 4096,
         stream: false
     });
     const res = await postJson(url, headers, body, REQUEST_TIMEOUT_MS);
@@ -111,9 +119,15 @@ export const chat = async (config, messages) => {
         const data = JSON.parse(res.text);
         const choice = data.choices && data.choices[0];
         const content = choice && choice.message && choice.message.content;
-        if (typeof content === 'string') return {ok: true, content};
+        const pick = value => {
+            if (isMockDebugReply(value)) {
+                return {ok: false, error: '收到的是测试用的模拟回复，不是模型的真实回答。请到 API 设置里确认接口网址和模型名后重试。'};
+            }
+            return {ok: true, content: value};
+        };
+        if (typeof content === 'string') return pick(content);
         if (Array.isArray(content)) {
-            return {ok: true, content: content.map(part => (part && part.text) || '').join('')};
+            return pick(content.map(part => (part && part.text) || '').join(''));
         }
         return {ok: false, error: '接口返回的格式看不懂：没有 choices[0].message.content'};
     } catch (e) {

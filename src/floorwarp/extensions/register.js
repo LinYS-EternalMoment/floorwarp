@@ -5,6 +5,10 @@ import FwTime from './time/index.js';
 import FwRandom from './random/index.js';
 import FwGeo from './geo/index.js';
 import FwList from './list/index.js';
+import FwFileTree from './filetree/index.js';
+import FwPath from './path/index.js';
+import FwSys from './sys/index.js';
+import FwTerm from './term/index.js';
 import PmJson from './pmjson/index.js';
 import PmArray from './pmarray/index.js';
 import PmNum from './pmnum/index.js';
@@ -26,7 +30,25 @@ import PmLms from './pmlms/index.js';
 import JwReflex from './jwreflex/index.js';
 import PmMotion from './pmmotion/index.js';
 import PmTempVars2 from './pmtempvars2/index.js';
+import JwDate from './jwdate/index.js';
+import JgStorage from './jgstorage/index.js';
+import JgEasySave from './jgeasysave/index.js';
+import GsaColors from './gsacolor/index.js';
+import JwEncrypt from './jwencrypt/index.js';
+import JgShaders from './jgshaders/index.js';
+import ShovelColorPicker from './colorpicker/index.js';
+import JgScripts from './jgscripts/index.js';
+import SharkPrint from './sharkprint/index.js';
+import FwSkybox from './3d/skybox/index.js';
+import FwTerrain from './3d/terrain/index.js';
+import FwSpatialAudio from './3d/audio/index.js';
+import Fw3DTemplates from './3d/templates/index.js';
+import Fw3DFX from './3d/fx/index.js';
+import Fw3DMath from './3d/math/index.js';
+import Fw3DLighting from './3d/lighting/index.js';
+import Fw3DAnimation from './3d/animation/index.js';
 import {ensureRuntimeCompat, normalizeExtensionInfo} from './_pmcompat.js';
+import {registerPackExtensions} from './3d-pack/index.js';
 
 // 本地内置扩展清单：id 与扩展中心列表、积木分类 id 保持一致
 const BUILTINS = [
@@ -36,7 +58,19 @@ const BUILTINS = [
     ['fwtime', FwTime],
     ['fwrandom', FwRandom],
     ['fwgeo', FwGeo],
-    ['fwlist', FwList]
+    ['fwlist', FwList],
+    ['fwfiletree', FwFileTree],
+    ['fwpath', FwPath],
+    ['fwsys', FwSys],
+    ['fwterm', FwTerm],
+    ['fwSkybox', FwSkybox],
+    ['fwTerrain', FwTerrain],
+    ['fwSpatialAudio', FwSpatialAudio],
+    ['fw3DTemplates', Fw3DTemplates],
+    ['fw3DFX', Fw3DFX],
+    ['fw3DMath', Fw3DMath],
+    ['fw3DLighting', Fw3DLighting],
+    ['fw3DAnimation', Fw3DAnimation]
 ];
 
 // 从 PenguinMod 移植的扩展，沿用它们原本的扩展 id，便于互相引用
@@ -61,7 +95,16 @@ const PORTED = [
     ['lmsutilsblocks', PmLms],
     ['jwReflex', JwReflex],
     ['pmMotionExpansion', PmMotion],
-    ['lmsTempVars2', PmTempVars2]
+    ['lmsTempVars2', PmTempVars2],
+    ['jwDate', JwDate],
+    ['jgStorage', JgStorage],
+    ['jgEasySave', JgEasySave],
+    ['gsaColors', GsaColors],
+    ['jwEncrypt', JwEncrypt],
+    ['jgShaders', JgShaders],
+    ['shovelColorPicker', ShovelColorPicker],
+    ['jgScripts', JgScripts],
+    ['sharkpoolPrinting', SharkPrint]
 ];
 
 /**
@@ -90,6 +133,8 @@ export const registerBuiltinExtensions = vm => {
     if (!vm || !vm.extensionManager || typeof vm.extensionManager.addBuiltinExtension !== 'function') {
         return;
     }
+    globalThis.__fwVm = vm;
+    registerPackExtensions(vm);
     for (const [id, extensionClass] of BUILTINS) {
         vm.extensionManager.addBuiltinExtension(id, extensionClass);
     }

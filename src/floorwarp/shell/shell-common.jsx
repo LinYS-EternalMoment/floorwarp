@@ -29,6 +29,18 @@ import {
 } from '../nodes.js';
 import styles from './shell.css';
 import StageHud from './stage-hud.jsx';
+import {mountSonar} from '../sonar/sonar.jsx';
+import {spriteUpload} from '../../lib/file-uploader.js';
+import {FLOORWARP_EXTENSION_ITEMS} from '../extensions/catalog.js';
+
+// 三套外壳都引用了本文件：模块加载完后把 Sonar 悬浮球挂到 body 上
+if (typeof window !== 'undefined') {
+    const startBalls = () => {
+        setTimeout(mountSonar, 1200);
+    };
+    if (document.readyState === 'complete' || document.readyState === 'interactive') startBalls();
+    else window.addEventListener('DOMContentLoaded', startBalls);
+}
 
 export const STAGE_WIDTH = 480;
 export const STAGE_HEIGHT = 360;
@@ -407,6 +419,50 @@ export const playNodeTone = node => {
     oscillator.stop(now + 0.45);
 };
 
+/** FloorWarp 站点导航（A9 后）：官网 / 社区 / GitHub 外链，三壳顶栏共用 */
+export const FW_SITE_URLS = {
+    home: 'https://linys-eternalmoment.github.io/floorwarp/',
+    download: 'https://linys-eternalmoment.github.io/floorwarp/download.html',
+    editor: 'https://linys-eternalmoment.github.io/floorwarp/editor/',
+    community: 'https://4mumqsc269z7a.doubao.link/app/app_17mybgb9dbe',
+    github: 'https://github.com/LinYS-EternalMoment/floorwarp'
+};
+
+const openSite = url => {
+    try {
+        window.open(url, '_blank', 'noopener');
+    } catch (e) {
+        // ignore
+    }
+};
+
+export const SiteLinks = ({className}) => (
+    <React.Fragment>
+        <button
+            className={className}
+            title="FloorWarp 官网（首页 / 下载）"
+            type="button"
+            onClick={() => openSite(FW_SITE_URLS.home)}
+        >🏠</button>
+        <button
+            className={className}
+            title="FloorWarp 社区（作品 / 论坛 / 教程）"
+            type="button"
+            onClick={() => openSite(FW_SITE_URLS.community)}
+        >💬</button>
+        <button
+            className={className}
+            title="GitHub 仓库（源码 / Releases）"
+            type="button"
+            onClick={() => openSite(FW_SITE_URLS.github)}
+        >🐙</button>
+    </React.Fragment>
+);
+
+SiteLinks.propTypes = {
+    className: PropTypes.string
+};
+
 export const fireNodeSignal = (vm, name) => {
     const signal = String(name || '').trim();
     if (!vm || !vm.runtime || !signal) return;
@@ -661,6 +717,109 @@ ScaledStage.propTypes = {vm: PropTypes.instanceOf(VM).isRequired};
 /* Scene tree (nodes + sprites)                                        */
 /* ------------------------------------------------------------------ */
 
+const SCENE_FOLDERS_KEY = 'fw.sceneTree.folders.v1';
+const IMAGE_FILE_RE = /\.(png|jpe?g|gif|svg|webp|bmp)$/i;
+
+const loadSceneFolders = () => {
+    try {
+        const raw = window.localStorage.getItem(SCENE_FOLDERS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(item => item && typeof item.name === 'string').map(item => ({
+            name: item.name,
+            sprites: Array.isArray(item.sprites) ? item.sprites.filter(n => typeof n === 'string') : []
+        }));
+    } catch (e) {
+        return [];
+    }
+};
+
+const saveSceneFolders = folders => {
+    try {
+        window.localStorage.setItem(SCENE_FOLDERS_KEY, JSON.stringify(folders));
+    } catch (e) {
+        // ignore
+    }
+};
+
+const imageMimeFor = (fileName, fileType) => {
+    if (fileType && /^image\/(png|jpeg|gif|svg\+xml|webp|bmp)$/i.test(fileType)) return fileType;
+    const ext = (String(fileName || '').match(IMAGE_FILE_RE) || [])[1];
+    switch (String(ext || '').toLowerCase()) {
+    case 'png': return 'image/png';
+    case 'jpg':
+    case 'jpeg': return 'image/jpeg';
+    case 'gif': return 'image/gif';
+    case 'svg': return 'image/svg+xml';
+    case 'webp': return 'image/webp';
+    case 'bmp': return 'image/bmp';
+    default: return '';
+    }
+};
+
+const readDirectoryEntries = dirEntry => new Promise(resolve => {
+    const reader = dirEntry.createReader();
+    const all = [];
+    const next = () => {
+        reader.readEntries(entries => {
+            if (!entries.length) {
+                resolve(all);
+                return;
+            }
+            all.push(...entries);
+            next();
+        }, () => resolve(all));
+    };
+    next();
+});
+
+/** 递归收集拖入的目录/文件（通过 webkitGetAsEntry，不依赖 Electron path） */
+const collectDroppedEntries = async (entry, folderName, out) => {
+    if (!entry) return;
+    if (entry.isFile) {
+        const file = await new Promise(resolve => entry.file(f => resolve(f), () => resolve(null)));
+        if (file) out.push({file, folderName});
+        return;
+    }
+    if (entry.isDirectory) {
+        const name = folderName || entry.name;
+        const children = await readDirectoryEntries(entry);
+        for (const child of children) {
+            await collectDroppedEntries(child, name, out);
+        }
+    }
+};
+
+const importImageAsSprite = (vm, file, spriteName, fallbackName) => new Promise((resolve, reject) => {
+    const mime = imageMimeFor(file.name, file.type);
+    if (!mime) {
+        reject(new Error('unsupported'));
+        return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取文件失败'));
+    reader.onload = () => {
+        const before = new Set(getTargets(vm).map(target => target.id));
+        spriteUpload(reader.result, mime, spriteName || fallbackName, vm, spriteJson => {
+            let parsed;
+            try {
+                parsed = JSON.parse(spriteJson);
+            } catch (e) {
+                reject(e);
+                return;
+            }
+            if (spriteName) parsed.name = spriteName;
+            vm.addSprite(JSON.stringify(parsed)).then(() => {
+                const created = getTargets(vm).find(target => !target.isStage && !before.has(target.id));
+                if (created) vm.setEditingTarget(created.id);
+                vm.emitTargetsUpdate();
+                resolve(created);
+            }).catch(reject);
+        }, err => reject(new Error(String(err))));
+    };
+    reader.readAsArrayBuffer(file);
+});
+
 export class SceneTree extends React.Component {
     constructor (props) {
         super(props);
@@ -669,7 +828,12 @@ export class SceneTree extends React.Component {
             paletteParent: null,
             query: '',
             dragId: null,
-            dropId: null
+            dropId: null,
+            confirmTargetId: null,
+            folders: loadSceneFolders(),
+            fileDragOver: false,
+            importing: false,
+            importNotice: ''
         };
         // 折叠状态用实例字段保存，避免每个节点 id 都塞进 state
         this.collapsed = new Set();
@@ -677,9 +841,156 @@ export class SceneTree extends React.Component {
         this.handleAdd2D = this.handleAdd2D.bind(this);
         this.handleAdd3D = this.handleAdd3D.bind(this);
         this.handleAddNode = this.handleAddNode.bind(this);
+        this.handleRemoveTarget = this.handleRemoveTarget.bind(this);
         this.openPalette = this.openPalette.bind(this);
         this.closePalette = this.closePalette.bind(this);
         this.renderNodeRow = this.renderNodeRow.bind(this);
+        this.handleFileDragOver = this.handleFileDragOver.bind(this);
+        this.handleFileDragLeave = this.handleFileDragLeave.bind(this);
+        this.handleFileDrop = this.handleFileDrop.bind(this);
+    }
+    hasDraggedFiles (event) {
+        const dt = event && event.dataTransfer;
+        if (!dt) return false;
+        const types = Array.from(dt.types || []);
+        return types.indexOf('Files') >= 0;
+    }
+    showImportNotice (text) {
+        window.clearTimeout(this.importNoticeTimer);
+        this.setState({importNotice: text});
+        this.importNoticeTimer = window.setTimeout(() => {
+            this.setState({importNotice: ''});
+        }, 5000);
+    }
+    handleFileDragOver (event) {
+        if (this.state.dragId || !this.hasDraggedFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+            event.dataTransfer.dropEffect = 'copy';
+        } catch (e) {
+            // ignore
+        }
+        if (!this.state.fileDragOver) this.setState({fileDragOver: true});
+    }
+    handleFileDragLeave (event) {
+        if (this.state.dragId) return;
+        const related = event.relatedTarget;
+        if (related && event.currentTarget.contains(related)) return;
+        if (this.state.fileDragOver) this.setState({fileDragOver: false});
+    }
+    async handleFileDrop (event) {
+        if (this.state.dragId || !this.hasDraggedFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const dt = event.dataTransfer;
+        this.setState({fileDragOver: false});
+        if (this.state.importing) return;
+        const entries = [];
+        if (dt.items && dt.items.length && typeof dt.items[0].webkitGetAsEntry === 'function') {
+            for (const item of Array.from(dt.items)) {
+                if (item.kind !== 'file') continue;
+                let entry = null;
+                try {
+                    entry = item.webkitGetAsEntry();
+                } catch (e) {
+                    entry = null;
+                }
+                if (entry) entries.push(entry);
+            }
+        }
+        const collected = [];
+        if (entries.length) {
+            for (const entry of entries) {
+                if (entry.isDirectory) {
+                    await collectDroppedEntries(entry, entry.name, collected);
+                } else if (entry.isFile) {
+                    await collectDroppedEntries(entry, null, collected);
+                }
+            }
+        } else {
+            for (const file of Array.from(dt.files || [])) {
+                collected.push({file, folderName: null});
+            }
+        }
+        const images = collected.filter(item => imageMimeFor(item.file.name, item.file.type));
+        const folderNames = Array.from(new Set(
+            collected.map(item => item.folderName).filter(Boolean)
+        ));
+        if (!images.length && !folderNames.length) {
+            this.showImportNotice('拖入的内容里没有可导入的图片（支持 PNG / JPG / GIF / SVG / WebP / BMP）');
+            return;
+        }
+        const nextFolders = this.state.folders.map(folder => ({
+            name: folder.name,
+            sprites: folder.sprites.slice()
+        }));
+        folderNames.forEach(name => {
+            if (!nextFolders.some(folder => folder.name === name)) {
+                nextFolders.push({name, sprites: []});
+            }
+        });
+        if (images.length) {
+            this.setState({importing: true});
+            let imported = 0;
+            const failed = [];
+            const pending = [];
+            for (const item of images) {
+                const baseName = String(item.file.name || '').replace(IMAGE_FILE_RE, '') || '图片';
+                const spriteName = baseName;
+                try {
+                    const created = await importImageAsSprite(this.props.vm, item.file, spriteName, '图片');
+                    imported++;
+                    if (item.folderName && created) {
+                        const folder = nextFolders.find(f => f.name === item.folderName);
+                        if (folder && !folder.sprites.includes(created.getName())) {
+                            folder.sprites.push(created.getName());
+                        }
+                    }
+                    if (created) pending.push(created);
+                } catch (e) {
+                    failed.push(item.file.name);
+                }
+            }
+            saveSceneFolders(nextFolders);
+            this.setState({folders: nextFolders, importing: false});
+            const parts = [];
+            if (imported) parts.push(`已从${folderNames.length ? '文件夹' : '拖入文件'}导入 ${imported} 个 2D 角色`);
+            if (folderNames.length) parts.push(`文件夹：${folderNames.join('、')}`);
+            if (failed.length) parts.push(`${failed.length} 个文件未能导入`);
+            if (parts.length) this.showImportNotice(parts.join('；'));
+            if (imported && this.props.onCreated2D) this.props.onCreated2D();
+        } else {
+            saveSceneFolders(nextFolders);
+            this.setState({folders: nextFolders});
+            this.showImportNotice(`已添加文件夹：${folderNames.join('、')}（把图片拖进来可自动导入成 2D 角色）`);
+        }
+        this.props.vm.emitTargetsUpdate();
+        notify(this.props.vm, {projectChanged: true});
+    }
+    // 删除角色：第一次点变成“删?”，3 秒内再点一次才真正删掉；外壳可通过 onRemoveTarget 接管（顺带清理挂在它下面的节点）
+    handleRemoveTarget (target) {
+        if (this.state.confirmTargetId !== target.id) {
+            this.setState({confirmTargetId: target.id});
+            window.clearTimeout(this.confirmTargetTimer);
+            this.confirmTargetTimer = window.setTimeout(() => {
+                this.setState({confirmTargetId: null});
+            }, 3000);
+            return;
+        }
+        window.clearTimeout(this.confirmTargetTimer);
+        this.setState({confirmTargetId: null});
+        if (this.props.onRemoveTarget) {
+            this.props.onRemoveTarget(target.id);
+            return;
+        }
+        const {vm} = this.props;
+        vm.deleteSprite(target.id);
+        vm.emitTargetsUpdate();
+    }
+    componentWillUnmount () {
+        window.clearTimeout(this.confirmTargetTimer);
+        window.clearTimeout(this.importNoticeTimer);
     }
     openPalette (parentId = null) {
         this.setState({paletteOpen: true, paletteParent: parentId || null});
@@ -730,11 +1041,12 @@ export class SceneTree extends React.Component {
         this.setState({dragId: null, dropId: null});
     }
     handleDrop (parentId, event) {
+        const dragId = this.state.dragId;
+        if (!dragId) return;
         event.preventDefault();
         event.stopPropagation();
-        const dragId = this.state.dragId;
         this.clearDrag();
-        if (!dragId || dragId === parentId) return;
+        if (dragId === parentId) return;
         if (this.props.onReparent) this.props.onReparent(dragId, parentId || null);
     }
     renderNodeRow (entry) {
@@ -892,6 +1204,19 @@ export class SceneTree extends React.Component {
                             this.openPalette(target.id);
                         }}
                     >＋</button>
+                    <button
+                        className={classNames(
+                            styles.treeToolBtn,
+                            this.state.confirmTargetId === target.id && styles.treeToolBtnArmed
+                        )}
+                        title={this.state.confirmTargetId === target.id ?
+                            '再点一次即可删除这个角色' : `删除角色「${target.getName()}」`}
+                        type="button"
+                        onClick={e => {
+                            e.stopPropagation();
+                            this.handleRemoveTarget(target);
+                        }}
+                    >{this.state.confirmTargetId === target.id ? '删?' : '×'}</button>
                 </span>
             </div>
         );
@@ -927,8 +1252,35 @@ export class SceneTree extends React.Component {
             )));
             return {target, visible, total: all.length};
         });
+        const claimedIds = new Set();
+        const folderSections = [];
+        this.state.folders.forEach(folder => {
+            const items = [];
+            (folder.sprites || []).forEach(name => {
+                const row = spriteRows.find(entry => (
+                    entry.target.getName() === name && !claimedIds.has(entry.target.id)
+                ));
+                if (row) {
+                    claimedIds.add(row.target.id);
+                    items.push(row);
+                }
+            });
+            if (!items.length && keyword && !matchName(folder.name)) return;
+            folderSections.push({folder, items});
+        });
+        const looseSpriteRows = spriteRows.filter(entry => !claimedIds.has(entry.target.id));
         return (
-            <div className={classNames(styles.sceneTree, variant === 'vscode' && styles.sceneTreeVscode)}>
+            <div
+                className={classNames(
+                    styles.sceneTree,
+                    variant === 'vscode' && styles.sceneTreeVscode,
+                    this.state.fileDragOver && styles.sceneTreeFileOver,
+                    this.state.importing && styles.sceneTreeImporting
+                )}
+                onDragOver={this.handleFileDragOver}
+                onDragLeave={this.handleFileDragLeave}
+                onDrop={this.handleFileDrop}
+            >
                 <input
                     className={styles.treeSearch}
                     placeholder="搜索角色或节点"
@@ -977,7 +1329,7 @@ export class SceneTree extends React.Component {
                                 )}
                                 role="button"
                                 tabIndex={0}
-                                title="舞台（把节点拖到这里可挂到根节点）"
+                                title="舞台（把节点拖到这里可挂到根节点；支持把文件夹或图片拖进场景树导入 2D 角色）"
                                 onClick={this.handleSelectStage}
                                 onDragOver={e => this.setDrop('__root__', e)}
                                 onDragLeave={() => {
@@ -1000,16 +1352,58 @@ export class SceneTree extends React.Component {
                                 </span>
                             </div>
                         ) : null}
-                        {spriteRows.map(({target, visible, total}) => (
+                        {folderSections.map(({folder, items}) => {
+                            const folderKey = `folder:${folder.name}`;
+                            const collapsed = this.collapsed.has(folderKey);
+                            return (
+                                <React.Fragment key={folderKey}>
+                                    <div
+                                        className={classNames(styles.treeRow, styles.treeFolderRow)}
+                                        role="button"
+                                        style={{paddingLeft: 4}}
+                                        tabIndex={0}
+                                        title={`文件夹「${folder.name}」· 点击折叠/展开`}
+                                        onClick={() => this.toggleCollapse(folderKey, {stopPropagation: () => {}})}
+                                        onContextMenu={e => {
+                                            if (this.props.onRowMenu) {
+                                                this.props.onRowMenu(e, {type: 'folder', name: folder.name});
+                                            }
+                                        }}
+                                    >
+                                        <button
+                                            className={styles.treeCaret}
+                                            title={collapsed ? '展开文件夹' : '折叠文件夹'}
+                                            type="button"
+                                            onClick={e => this.toggleCollapse(folderKey, e)}
+                                        >{collapsed ? '▸' : '▾'}</button>
+                                        <span className={styles.treeFolderIcon} aria-hidden="true">
+                                            <svg height="14" viewBox="0 0 16 16" width="14">
+                                                <path d="M1.5 3.5h4l1.4 1.5h7.6v7.5H1.5z" fill="#e0a93b" />
+                                                <path d="M1.5 5.5h13v7H1.5z" fill="#f0be57" />
+                                            </svg>
+                                        </span>
+                                        <span className={styles.treeName}>{folder.name}</span>
+                                        <span className={styles.treeCount}>{items.length}</span>
+                                    </div>
+                                    {!collapsed ? items.map(({target, visible, total}) => (
+                                        <React.Fragment key={target.id}>
+                                            {this.renderSpriteRow(target, 2, total > 0, total)}
+                                            {visible.map(entry => this.renderNodeRow({...entry, depth: entry.depth + 3}))}
+                                        </React.Fragment>
+                                    )) : null}
+                                </React.Fragment>
+                            );
+                        })}
+                        {looseSpriteRows.map(({target, visible, total}) => (
                             <React.Fragment key={target.id}>
                                 {this.renderSpriteRow(target, 1, total > 0, total)}
                                 {visible.map(entry => this.renderNodeRow({...entry, depth: entry.depth + 2}))}
                             </React.Fragment>
                         ))}
                         {shownRoots.map(entry => this.renderNodeRow({...entry, depth: entry.depth + 1}))}
-                        {!sprites.length && !rootNodes.length ? (
+                        {!sprites.length && !rootNodes.length && !folderSections.length ? (
                             <div className={styles.treeEmpty}>
-                                {keyword ? '没有匹配的角色或节点' : '还没有角色'}
+                                {keyword ? '没有匹配的角色或节点' : '还没有角色，可以把文件夹或图片拖到这里导入'}
                             </div>
                         ) : null}
                         {sprites.length && !shownRoots.length && !spriteRows.length ? (
@@ -1017,6 +1411,9 @@ export class SceneTree extends React.Component {
                         ) : null}
                     </div>
                 </div>
+                {this.state.importNotice ? (
+                    <div className={styles.treeImportNotice}>{this.state.importNotice}</div>
+                ) : null}
                 {this.state.paletteOpen ? (
                     <NodePalette onClose={this.closePalette} onPick={this.handleAddNode} />
                 ) : null}
@@ -1034,6 +1431,7 @@ SceneTree.propTypes = {
     onReparent: PropTypes.func,
     onCreated2D: PropTypes.func,
     onCreated3D: PropTypes.func,
+    onRemoveTarget: PropTypes.func,
     onRowMenu: PropTypes.func,
     variant: PropTypes.string
 };
@@ -1043,6 +1441,23 @@ SceneTree.propTypes = {
 /* ------------------------------------------------------------------ */
 
 const formatNum = value => String(round2(value));
+
+/** 2D 角色在检查器里可调的外观特效（与 Scratch 的「将特效增加/设定为」一一对应） */
+const SCRATCH_EFFECTS = [
+    {id: 'color', label: '颜色'},
+    {id: 'fisheye', label: '鱼眼'},
+    {id: 'whirl', label: '漩涡'},
+    {id: 'pixelate', label: '像素化'},
+    {id: 'mosaic', label: '马赛克'},
+    {id: 'brightness', label: '亮度'},
+    {id: 'ghost', label: '幽灵'}
+];
+
+const ROTATION_STYLES = [
+    {id: 'all around', label: '任意旋转'},
+    {id: 'left-right', label: '左右翻转'},
+    {id: 'don\'t rotate', label: '不可旋转'}
+];
 
 class NumField extends React.Component {
     constructor (props) {
@@ -1472,12 +1887,31 @@ export class Inspector extends React.Component {
         const sprites = targets.filter(target => !target.isStage);
         const count3d = sprites.filter(target => is3DTarget(target)).length;
         const nodes = getNodes(vm);
+        const stage = vm.runtime.getTargetForStage();
+        const backdrops = stage && stage.getCostumes ? stage.getCostumes() : [];
         return (
             <React.Fragment>
                 <div className={styles.inspectorHeader}>
                     <span className={styles.treeStageIcon}>▣</span>
                     <span>舞台</span>
                 </div>
+                {stage && backdrops.length ? (
+                    <PropRow label="背景">
+                        <select
+                            className={styles.propInput}
+                            value={String(stage.currentCostume || 0)}
+                            onChange={e => {
+                                stage.setCostume(Number(e.target.value));
+                                vm.emitTargetsUpdate(false);
+                                this.refresh();
+                            }}
+                        >
+                            {backdrops.map((item, index) => (
+                                <option key={`${item.name}-${index}`} value={String(index)}>{item.name}</option>
+                            ))}
+                        </select>
+                    </PropRow>
+                ) : null}
                 <PropRow label="角色">{sprites.length} 个（其中 3D 角色 {count3d} 个）</PropRow>
                 <PropRow label="2D 节点">{nodes.length} 个</PropRow>
                 {NODE_CATEGORIES.map(category => {
@@ -1488,15 +1922,93 @@ export class Inspector extends React.Component {
                     );
                 })}
                 <PropRow label="舞台尺寸">480 × 360（4:3）</PropRow>
+                <div className={styles.inspectorActions}>
+                    <button
+                        className={styles.smallBtn}
+                        title="把舞台上的所有 2D 角色和 3D 角色都停回初始状态"
+                        type="button"
+                        onClick={() => {
+                            try {
+                                vm.stopAll();
+                            } catch (e) {
+                                // 忽略
+                            }
+                            this.refresh();
+                        }}
+                    >全部停止</button>
+                    <button
+                        className={styles.smallBtn}
+                        title="让所有 2D 角色回到舞台中心"
+                        type="button"
+                        onClick={() => {
+                            sprites.filter(item => !is3DTarget(item)).forEach(item => {
+                                try {
+                                    item.setXY(0, 0, true);
+                                } catch (e) {
+                                    // 忽略单个角色的错误
+                                }
+                            });
+                            this.refresh();
+                        }}
+                    >2D 角色归中</button>
+                </div>
                 <div className={styles.inspectorHint}>
                     在场景树或画布中选择一个角色或节点即可在这里查看和编辑它的属性。
                 </div>
             </React.Fragment>
         );
     }
+    renameTarget (target, name) {
+        const {vm} = this.props;
+        const next = String(name || '').trim();
+        if (!next || next === target.getName()) return;
+        try {
+            if (typeof vm.renameSprite === 'function') vm.renameSprite(target.id, next);
+            else target.sprite.name = next;
+        } catch (e) {
+            // 重名或非法名字时不改
+        }
+        vm.emitTargetsUpdate(false);
+        this.refresh();
+    }
+    actOnTarget (fn) {
+        try {
+            fn();
+        } catch (e) {
+            // 渲染器没准备好时个别操作会抛错，忽略后照常刷新面板
+        }
+        this.refresh();
+    }
+    render2DEffects (target) {
+        const {vm} = this.props;
+        return SCRATCH_EFFECTS.map(effect => {
+            const fx = (target.effects || {});
+            const value = Math.round(Number(fx[effect.id]) || 0);
+            return (
+                <div key={effect.id} className={styles.effectRow}>
+                    <span className={styles.effectName}>{effect.label}</span>
+                    <input
+                        className={styles.effectRange}
+                        max="100"
+                        min="-100"
+                        type="range"
+                        value={value}
+                        onChange={e => {
+                            target.setEffect(effect.id, Number(e.target.value));
+                            vm.emitTargetsUpdate(false);
+                            this.refresh();
+                        }}
+                    />
+                    <span className={styles.effectValue}>{value}</span>
+                </div>
+            );
+        });
+    }
     render2DTarget (target) {
         const {vm} = this.props;
         const visual = getCostumeVisual(target);
+        const costumes = target.getCostumes ? target.getCostumes() : [];
+        const rotationStyle = target.rotationStyle || 'all around';
         return (
             <React.Fragment>
                 <div className={styles.inspectorHeader}>
@@ -1506,6 +2018,18 @@ export class Inspector extends React.Component {
                     <span>{target.getName()}</span>
                     <span className={styles.badge2d}>2D</span>
                 </div>
+                <PropRow label="名称">
+                    <input
+                        key={`name-${target.id}-${target.getName()}`}
+                        className={styles.propInput}
+                        defaultValue={target.getName()}
+                        type="text"
+                        onBlur={e => this.renameTarget(target, e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter') e.target.blur();
+                        }}
+                    />
+                </PropRow>
                 <PropPair
                     a={<NumField
                         value={target.x}
@@ -1557,13 +2081,89 @@ export class Inspector extends React.Component {
                         }}
                     />
                 </PropRow>
-                <PropRow label="造型">
-                    {(() => {
-                        const costumes = target.getCostumes();
-                        const costume = costumes[target.currentCostume] || costumes[0];
-                        return costume ? costume.name : '—';
-                    })()}
+                <PropRow label="旋转方式">
+                    <select
+                        className={styles.propInput}
+                        value={rotationStyle}
+                        onChange={e => this.actOnTarget(() => target.setRotationStyle(e.target.value))}
+                    >
+                        {ROTATION_STYLES.map(item => (
+                            <option key={item.id} value={item.id}>{item.label}</option>
+                        ))}
+                    </select>
                 </PropRow>
+                <PropRow label="可拖动">
+                    <input
+                        checked={Boolean(target.draggable)}
+                        type="checkbox"
+                        onChange={e => this.actOnTarget(() => target.setDraggable(e.target.checked))}
+                    />
+                </PropRow>
+                <PropRow label="造型">
+                    <select
+                        className={styles.propInput}
+                        value={String(target.currentCostume || 0)}
+                        onChange={e => {
+                            target.setCostume(Number(e.target.value));
+                            vm.emitTargetsUpdate(false);
+                            this.refresh();
+                        }}
+                    >
+                        {costumes.map((costume, index) => (
+                            <option key={`${costume.name}-${index}`} value={String(index)}>{costume.name}</option>
+                        ))}
+                    </select>
+                </PropRow>
+                <div className={styles.inspectorInlineButtons}>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.setXY(0, 0, true))}
+                    >回到中心</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.setDirection(90))}
+                    >面向右方</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.setSize(100))}
+                    >大小 100%</button>
+                </div>
+                <div className={styles.propSubTitle}>图层顺序</div>
+                <div className={styles.inspectorInlineButtons}>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.goToFront())}
+                    >移到最前</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.goForward())}
+                    >上移一层</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.goBackward())}
+                    >下移一层</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.goToBack())}
+                    >移到最后</button>
+                </div>
+                <div className={styles.propSubTitle}>特效</div>
+                {this.render2DEffects(target)}
+                <div className={styles.inspectorInlineButtons}>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => this.actOnTarget(() => target.clearEffects())}
+                    >清除所有特效</button>
+                </div>
+                <PropRow label="积木">{countTargetBlocks(target)} 块</PropRow>
             </React.Fragment>
         );
     }
@@ -1588,6 +2188,18 @@ export class Inspector extends React.Component {
                     <span>{target.getName()}</span>
                     <span className={styles.badge3d}>3D</span>
                 </div>
+                <PropRow label="名称">
+                    <input
+                        key={`name-${target.id}-${target.getName()}`}
+                        className={styles.propInput}
+                        defaultValue={target.getName()}
+                        type="text"
+                        onBlur={e => this.renameTarget(target, e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter') e.target.blur();
+                        }}
+                    />
+                </PropRow>
                 <PropRow label="模型">
                     <div className={styles.modelRow}>
                         <button
@@ -1712,6 +2324,87 @@ export class Inspector extends React.Component {
                         }}
                     />
                 </PropRow>
+                <div className={styles.propSubTitle}>材质</div>
+                <PropPair
+                    a={<NumField
+                        step={0.05}
+                        value={api.getRoughness(target) == null ? 0.48 : api.getRoughness(target)}
+                        onChange={value => {
+                            api.setRoughness(vm, target, Math.max(0, Math.min(1, value)));
+                            this.refresh();
+                        }}
+                    />}
+                    b={<NumField
+                        step={0.05}
+                        value={api.getMetalness(target) == null ? 0.12 : api.getMetalness(target)}
+                        onChange={value => {
+                            api.setMetalness(vm, target, Math.max(0, Math.min(1, value)));
+                            this.refresh();
+                        }}
+                    />}
+                    labelA="粗糙度"
+                    labelB="金属度"
+                />
+                {(() => {
+                    const emissive = api.getEmissive(target);
+                    return (
+                        <PropRow label="自发光">
+                            <div className={styles.modelRow}>
+                                <input
+                                    className={styles.propColor}
+                                    type="color"
+                                    value={/^#[0-9a-fA-F]{6}$/.test(emissive) ? emissive : '#ffffff'}
+                                    onChange={e => {
+                                        api.setEmissive(vm, target, e.target.value);
+                                        this.refresh();
+                                    }}
+                                />
+                                <button
+                                    className={styles.miniBtn}
+                                    title="清除自发光"
+                                    type="button"
+                                    onClick={() => {
+                                        api.clearEmissive(vm, target);
+                                        this.refresh();
+                                    }}
+                                >×</button>
+                            </div>
+                        </PropRow>
+                    );
+                })()}
+                <PropRow label="线框">
+                    <input
+                        checked={Boolean(api.getWireframe(target))}
+                        type="checkbox"
+                        onChange={e => {
+                            api.setWireframe(vm, target, e.target.checked);
+                            this.refresh();
+                        }}
+                    />
+                </PropRow>
+                <PropRow label="平面着色">
+                    <input
+                        checked={Boolean(api.getFlatShading(target))}
+                        type="checkbox"
+                        onChange={e => {
+                            api.setFlatShading(vm, target, e.target.checked);
+                            this.refresh();
+                        }}
+                    />
+                </PropRow>
+                <PropRow label="材质模式">
+                    <select
+                        className={styles.propInput}
+                        value={api.getMaterialMode(target) || 'standard'}
+                        onChange={e => {
+                            api.setMaterialMode(vm, target, e.target.value);
+                            this.refresh();
+                        }}
+                    >
+                        <option value="standard">标准</option>
+                        <option value="unlit">不受光</option>
+                    </select>
+                </PropRow>
                 <div className={styles.propSubTitle}>物理</div>
                 <PropRow label="启用物理">
                     <input
@@ -1764,6 +2457,30 @@ export class Inspector extends React.Component {
                     />
                 </PropRow>
                 <div className={styles.inspectorActions}>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => {
+                            api.setPosition(vm, target, 0, pose.y, pose.z);
+                            this.refresh();
+                        }}
+                    >位置居中</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => {
+                            api.setRotation(vm, target, 0, 0, 0);
+                            this.refresh();
+                        }}
+                    >旋转归零</button>
+                    <button
+                        className={styles.smallBtn}
+                        type="button"
+                        onClick={() => {
+                            api.setScale3D(vm, target, 100);
+                            this.refresh();
+                        }}
+                    >缩放 100%</button>
                     <button
                         className={styles.smallBtn}
                         type="button"
@@ -2595,8 +3312,9 @@ const hexToRgba = (hex, alpha) => {
 export class Modeler3DLanding extends React.Component {
     constructor (props) {
         super(props);
-        this.state = {busy: false};
+        this.state = {busy: false, confirmId: null};
         this.handleCreate = this.handleCreate.bind(this);
+        this.handleRemove = this.handleRemove.bind(this);
     }
     handleCreate (shape) {
         if (this.state.busy) return;
@@ -2606,6 +3324,25 @@ export class Modeler3DLanding extends React.Component {
         }).catch(() => {
             this.setState({busy: false});
         });
+    }
+    // 删除 3D 角色：第一次点变成“确认删除”，3 秒内再点一次才真正删掉
+    handleRemove (target) {
+        if (this.state.confirmId !== target.id) {
+            this.setState({confirmId: target.id});
+            window.clearTimeout(this.confirmTimer);
+            this.confirmTimer = window.setTimeout(() => {
+                this.setState({confirmId: null});
+            }, 3000);
+            return;
+        }
+        window.clearTimeout(this.confirmTimer);
+        this.setState({confirmId: null});
+        const {vm} = this.props;
+        vm.deleteSprite(target.id);
+        vm.emitTargetsUpdate();
+    }
+    componentWillUnmount () {
+        window.clearTimeout(this.confirmTimer);
     }
     render () {
         const {vm} = this.props;
@@ -2644,19 +3381,32 @@ export class Modeler3DLanding extends React.Component {
                     {sprites3d.length ? (
                         <div className={styles.landingSpriteList}>
                             {sprites3d.map(target => (
-                                <button
-                                    key={target.id}
-                                    className={styles.landingSpriteCard}
-                                    type="button"
-                                    onClick={() => {
-                                        vm.setEditingTarget(target.id);
-                                        vm.emitTargetsUpdate();
-                                    }}
-                                >
-                                    <CubeGlyph size={22} />
-                                    <span>{target.getName()}</span>
-                                    <span className={styles.landingSpriteGo}>打开建模 →</span>
-                                </button>
+                                <div className={styles.landingSpriteItem} key={target.id}>
+                                    <button
+                                        className={styles.landingSpriteCard}
+                                        type="button"
+                                        onClick={() => {
+                                            vm.setEditingTarget(target.id);
+                                            vm.emitTargetsUpdate();
+                                        }}
+                                    >
+                                        <CubeGlyph size={22} />
+                                        <span>{target.getName()}</span>
+                                        <span className={styles.landingSpriteGo}>打开建模 →</span>
+                                    </button>
+                                    <button
+                                        className={classNames(
+                                            styles.landingSpriteDelete,
+                                            this.state.confirmId === target.id && styles.landingSpriteDeleteArmed
+                                        )}
+                                        title={this.state.confirmId === target.id ?
+                                            '再点一次即可删除这个 3D 角色' : `删除 3D 角色「${target.getName()}」`}
+                                        type="button"
+                                        onClick={() => this.handleRemove(target)}
+                                    >
+                                        {this.state.confirmId === target.id ? '确认删除' : '✕'}
+                                    </button>
+                                </div>
                             ))}
                         </div>
                     ) : (
@@ -2754,12 +3504,24 @@ const EXTENSION_ITEMS = [
     }
 ];
 
-const RESOURCE_ITEMS = [
-    {id: 'skybox', title: '天空盒与环境贴图', desc: 'HDRI 环境光照、程序化天空与渐变背景。', tag: '素材', color: '#0fbd8c'},
-    {id: 'audio', title: '音效合成器', desc: '内置合成器与音效库，为场景添加空间音效。', tag: '素材', color: '#5cb1d6'},
-    {id: 'template3d', title: '3D 模板库', desc: '平台跳跃、第一人称漫游、物理弹球等项目模板。', tag: '模板', color: '#855cd6'},
-    {id: 'terrain', title: '地形编辑器', desc: '笔刷雕刻高度图地形，自动生成碰撞体。', tag: '插件', color: '#ffab19'}
-];
+/** 原「即将上线」占位已全部兑现为真实 3D 主题扩展，与扩展中心共享同一份目录 */
+const FEATURED_3D_ITEMS = FLOORWARP_EXTENSION_ITEMS.filter(item => item.group === '3D 主题');
+
+/** 「扩展」页签的完整清单：常用内置扩展在前，后面接 FloorWarp 本地扩展库（与扩展中心弹窗同一份） */
+const STORE_EXTENSION_ITEMS = EXTENSION_ITEMS
+    .map(item => Object.assign({group: '常用内置'}, item))
+    .concat(FLOORWARP_EXTENSION_ITEMS.filter(item =>
+        item.group !== '3D 主题' && !EXTENSION_ITEMS.some(own => own.id === item.id)));
+
+const STORE_EXTENSION_GROUPS = [];
+STORE_EXTENSION_ITEMS.forEach(item => {
+    let group = STORE_EXTENSION_GROUPS.filter(entry => entry.name === item.group)[0];
+    if (!group) {
+        group = {name: item.group, items: []};
+        STORE_EXTENSION_GROUPS.push(group);
+    }
+    group.items.push(item);
+});
 
 const getLoadedExtensionIds = vm => {
     const ids = new Set();
@@ -2813,72 +3575,66 @@ export class StorePanel extends React.Component {
             this.setState({busy: null, error: `无法加载「${item.title}」：${e && e.message ? e.message : e}`});
         }
     }
+    renderCard (item) {
+        const {loaded, busy} = this.state;
+        const added = loaded.has(item.id);
+        return (
+            <div key={item.id} className={styles.storeCard} data-fw-extension-id={item.id}>
+                <div className={styles.storeCardTop}>
+                    <span className={styles.storeCardIcon} style={{background: item.color}}>
+                        {item.title.slice(0, 1)}
+                    </span>
+                    <span className={styles.storeCardTag}>{item.tag}</span>
+                    {added ? <span className={styles.storeCardSoon}>已添加</span> : null}
+                </div>
+                <div className={styles.storeCardTitle}>{item.title}</div>
+                <div className={styles.storeCardDesc}>{item.desc}</div>
+                <button
+                    className={added ? styles.storeCardBtnAdded : styles.storeCardBtnActive}
+                    disabled={added || busy === item.id}
+                    type="button"
+                    onClick={() => this.handleLoad(item)}
+                >{added ? '已添加' : busy === item.id ? '添加中…' : '添加到项目'}</button>
+            </div>
+        );
+    }
     render () {
         const {onOpenLibrary} = this.props;
-        const {loaded, busy, notice, error} = this.state;
+        const {notice, error} = this.state;
         return (
             <div className={styles.storePanel}>
                 <div className={styles.storeHero}>
                     <div className={styles.storeHeroTitle}>扩展与资源</div>
                     <div className={styles.storeHeroSubtitle}>
-                        扩展本身就是最常用的资源：一键添加积木扩展，素材与模板会陆续补齐。
+                        {`共 ${STORE_EXTENSION_ITEMS.length} 个离线扩展，按分组排列，点「添加到项目」即可使用。`}
                     </div>
                 </div>
                 {error ? <div className={styles.storeNoticeError}>{error}</div> : null}
                 {notice ? <div className={styles.storeNotice}>{notice}</div> : null}
-                <div className={styles.storeSectionTitle}>积木扩展</div>
+                <div className={styles.storeSectionTitle}>3D 主题扩展 · FloorWarp 专属（{FEATURED_3D_ITEMS.length}）</div>
                 <div className={styles.storeGrid}>
-                    {EXTENSION_ITEMS.map(item => {
-                        const added = loaded.has(item.id);
-                        return (
-                            <div key={item.id} className={styles.storeCard}>
-                                <div className={styles.storeCardTop}>
-                                    <span className={styles.storeCardIcon} style={{background: item.color}}>
-                                        {item.title.slice(0, 1)}
-                                    </span>
-                                    <span className={styles.storeCardTag}>{item.tag}</span>
-                                    {added ? <span className={styles.storeCardSoon}>已添加</span> : null}
-                                </div>
-                                <div className={styles.storeCardTitle}>{item.title}</div>
-                                <div className={styles.storeCardDesc}>{item.desc}</div>
-                                <button
-                                    className={added ? styles.storeCardBtnAdded : styles.storeCardBtnActive}
-                                    disabled={added || busy === item.id}
-                                    type="button"
-                                    onClick={() => this.handleLoad(item)}
-                                >{added ? '已添加' : busy === item.id ? '添加中…' : '添加到项目'}</button>
-                            </div>
-                        );
-                    })}
+                    {FEATURED_3D_ITEMS.map(item => this.renderCard(item))}
                 </div>
-                <div className={styles.storeSectionTitle}>更多扩展</div>
+                <div className={styles.storeSectionTitle}>积木扩展</div>
+                {STORE_EXTENSION_GROUPS.map(group => (
+                    <React.Fragment key={group.name}>
+                        <div className={styles.storeGroupTitle}>{`${group.name} · ${group.items.length}`}</div>
+                        <div className={styles.storeGrid}>
+                            {group.items.map(item => this.renderCard(item))}
+                        </div>
+                    </React.Fragment>
+                ))}
+                <div className={styles.storeSectionTitle}>统一扩展库</div>
                 <div className={styles.storeMoreRow}>
                     <div className={styles.storeMoreText}>
-                        需要加载第三方扩展、自定义扩展 URL，或者从扩展库中挑选更多积木？
+                        本地扩展、3D 主题与 TurboWarp 在线库已完全合并：搜索即可连续批量添加，不关闭弹窗、不跳转网页。
                     </div>
                     <button className={styles.storeMoreBtn} type="button" onClick={onOpenLibrary}>
-                        打开扩展库
+                        打开统一扩展库
                     </button>
                 </div>
-                <div className={styles.storeSectionTitle}>素材与模板</div>
-                <div className={styles.storeGrid}>
-                    {RESOURCE_ITEMS.map(item => (
-                        <div key={item.id} className={styles.storeCard}>
-                            <div className={styles.storeCardTop}>
-                                <span className={styles.storeCardIcon} style={{background: item.color}}>
-                                    {item.title.slice(0, 1)}
-                                </span>
-                                <span className={styles.storeCardTag}>{item.tag}</span>
-                                <span className={styles.storeCardSoon}>即将上线</span>
-                            </div>
-                            <div className={styles.storeCardTitle}>{item.title}</div>
-                            <div className={styles.storeCardDesc}>{item.desc}</div>
-                            <button className={styles.storeCardBtn} disabled type="button">敬请期待</button>
-                        </div>
-                    ))}
-                </div>
                 <div className={styles.storeExamples}>
-                    示例项目放在 FloorWarp 目录的 <b>projects</b> 文件夹里，包含 3D 弹跳球、金币收集、矢量绘图与 JSON 数据四个最小可玩项目。
+                    示例项目放在 FloorWarp 目录的 <b>projects</b> 文件夹里，也可以在「3D 模板库」扩展里一键载入平台跳跃、第一人称、物理弹球等 3D 场景。
                 </div>
             </div>
         );

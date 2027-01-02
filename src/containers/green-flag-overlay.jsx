@@ -30,6 +30,7 @@ class GreenFlagOverlay extends React.Component {
         return (
             <Box
                 className={this.props.wrapperClass}
+                data-fw-green-flag="1"
                 onClick={this.handleClick}
             >
                 <div className={this.props.className}>

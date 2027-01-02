@@ -10,6 +10,17 @@ import {setFileHandle} from '../reducers/tw';
 import {getIsShowingProject} from '../reducers/project-state';
 import log from '../lib/log';
 import {getShowSaveFilePicker} from '../lib/tw-file-system-access';
+import {desktopProjects} from '../floorwarp/desktop.js';
+import {notifyProjectSaved} from '../floorwarp/shell/project-library.js';
+
+const projectBytes = async content => {
+    if (!content) return new Uint8Array();
+    if (content instanceof Uint8Array) return content;
+    if (content instanceof ArrayBuffer) return new Uint8Array(content);
+    if (typeof content.arrayBuffer === 'function') return new Uint8Array(await content.arrayBuffer());
+    if (Array.isArray(content)) return Uint8Array.from(content);
+    return new Uint8Array(content);
+};
 
 // from sb-file-uploader-hoc.jsx
 const getProjectTitleFromFilename = fileInputFilename => {
@@ -71,6 +82,10 @@ class SB3Downloader extends React.Component {
             'saveToLastFile',
             'saveToLastFileOrNew'
         ]);
+        this.desktopPath = null;
+    }
+    projectName () {
+        return (this.props.projectFilename || '未命名项目.sb3').replace(/\.sb3$/i, '');
     }
     startedSaving () {
         this.props.onShowSavingAlert();
@@ -86,6 +101,28 @@ class SB3Downloader extends React.Component {
         if (!this.props.canSaveProject) {
             return;
         }
+        const bridge = desktopProjects();
+        if (bridge && typeof bridge.save === 'function') {
+            this.startedSaving();
+            this.props.saveProjectSb3()
+                .then(content => projectBytes(content))
+                .then(bytes => bridge.save({
+                    name: this.projectName(),
+                    bytes,
+                    path: this.desktopPath || undefined
+                }))
+                .then(res => {
+                    if (!res || !res.ok) throw new Error((res && res.error) || '保存项目失败');
+                    if (res.project) this.desktopPath = res.project.path;
+                    this.finishedSaving();
+                    notifyProjectSaved(res.project, 'save');
+                })
+                .catch(error => {
+                    log.error(error);
+                    this.props.onShowSaveErrorAlert();
+                });
+            return;
+        }
         this.startedSaving();
         this.props.saveProjectSb3().then(content => {
             this.finishedSaving();
@@ -94,6 +131,23 @@ class SB3Downloader extends React.Component {
     }
     async saveAsNew () {
         if (!this.props.canSaveProject) {
+            return;
+        }
+        const bridge = desktopProjects();
+        if (bridge && typeof bridge.saveAs === 'function') {
+            try {
+                this.startedSaving();
+                const bytes = await projectBytes(await this.props.saveProjectSb3());
+                const res = await bridge.saveAs({name: this.projectName(), bytes});
+                if (!res || res.canceled) return;
+                if (!res.ok) throw new Error(res.error || '另存为失败');
+                if (res.project) this.desktopPath = res.project.path;
+                this.finishedSaving();
+                if (res.project && res.project.name) this.props.onSetProjectTitle(res.project.name);
+                notifyProjectSaved(res.project, 'saveAs');
+            } catch (e) {
+                this.handleSaveError(e);
+            }
             return;
         }
         try {
@@ -120,6 +174,25 @@ class SB3Downloader extends React.Component {
         }
     }
     async saveToLastFile () {
+        const bridge = desktopProjects();
+        if (bridge && typeof bridge.save === 'function' && this.desktopPath) {
+            try {
+                this.startedSaving();
+                const bytes = await projectBytes(await this.props.saveProjectSb3());
+                const res = await bridge.save({
+                    name: this.projectName(),
+                    path: this.desktopPath,
+                    bytes
+                });
+                if (!res || !res.ok) throw new Error((res && res.error) || '保存失败');
+                if (res.project) this.desktopPath = res.project.path;
+                this.finishedSaving();
+                notifyProjectSaved(res.project, 'save');
+            } catch (e) {
+                this.handleSaveError(e);
+            }
+            return;
+        }
         try {
             await this.saveToHandle(this.props.fileHandle);
         } catch (e) {
@@ -127,7 +200,7 @@ class SB3Downloader extends React.Component {
         }
     }
     saveToLastFileOrNew () {
-        if (this.props.fileHandle) {
+        if ((desktopProjects() && this.desktopPath) || this.props.fileHandle) {
             return this.saveToLastFile();
         }
         return this.saveAsNew();
@@ -249,12 +322,15 @@ class SB3Downloader extends React.Component {
         const {
             children
         } = this.props;
+        const desktop = desktopProjects();
+        const available = Boolean(this.props.showSaveFilePicker || (desktop && typeof desktop.save === 'function'));
         return children(
             this.props.className,
             this.downloadProject,
-            this.props.showSaveFilePicker ? {
+            available ? {
                 available: true,
-                name: this.props.fileHandle ? this.props.fileHandle.name : null,
+                name: this.props.fileHandle ? this.props.fileHandle.name :
+                    (this.desktopPath ? this.desktopPath.split(/[\\/]/).pop() : null),
                 saveAsNew: this.saveAsNew,
                 saveToLastFile: this.saveToLastFile,
                 saveToLastFileOrNew: this.saveToLastFileOrNew,

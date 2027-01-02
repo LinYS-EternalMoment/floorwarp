@@ -6,6 +6,7 @@ import VM from 'scratch-vm';
 import {desktopGit, isDesktop} from '../desktop.js';
 import {notify} from '../engine.js';
 import {getNodes, saveNodes} from '../nodes.js';
+import RestorePanelSection from './restore-panel.jsx';
 import styles from './shell.css';
 
 /**
@@ -219,7 +220,7 @@ const GitPanel = ({vm}) => {
         return (
             <div className={styles.gitPanel}>
                 <div className={styles.gitEmptyState}>
-                    <div className={styles.gitEmptyTitle}>版本控制需要桌面版</div>
+                    <div className={styles.gitEmptyTitle}>Git 版本控制需要桌面版</div>
                     <div className={styles.gitEmptyText}>
                         FloorWarp 的 Git 版本控制运行在本机 Git 上，只在 EXE 桌面版中可用。
                         网页版无法访问本地文件和 git 命令。
@@ -229,6 +230,7 @@ const GitPanel = ({vm}) => {
                         打开「版本控制」页面即可提交与恢复版本。
                     </div>
                 </div>
+                <RestorePanelSection vm={vm} />
             </div>
         );
     }
@@ -445,6 +447,7 @@ const GitPanel = ({vm}) => {
                     <pre className={styles.gitDiff}>{diff.text || '点击上面的文件查看差异'}</pre>
                 </div>
             </div>
+            <RestorePanelSection vm={vm} />
         </div>
     );
 };

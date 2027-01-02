@@ -192,10 +192,13 @@ test('extractGLTFAnimations skips bone-only skin animations but keeps object ani
             }
         ]
     };
-    const {clips, skipped} = extractGLTFAnimations(gltf);
-    assert.equal(skipped.length, 1);
-    assert.equal(skipped[0].name, 'Idle');
-    assert.match(skipped[0].reason, /骨骼/);
+    const {clips, skeletalClips, skipped} = extractGLTFAnimations(gltf);
+    // A5 起：纯骨骼动画不再被跳过，识别为骨骼片段（运行时由 AnimationMixer 驱动）
+    assert.equal(skipped.length, 0);
+    assert.equal(skeletalClips.length, 1);
+    assert.equal(skeletalClips[0].name, 'Idle');
+    assert.equal(skeletalClips[0].skeletal, true);
+    assert.deepEqual(skeletalClips[0].tracks, {});
     assert.equal(clips.length, 1);
     assert.equal(clips[0].name, 'Wave');
     // 选中非骨骼节点 Cube（position + scale），不混入 Hips 的旋转

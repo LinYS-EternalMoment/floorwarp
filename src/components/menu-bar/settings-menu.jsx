@@ -23,12 +23,37 @@ const SettingsMenu = ({
     canChangeTheme,
     isRtl,
     onClickDesktopSettings,
+    onOpenProjectSettings,
     onOpenCustomSettings,
     onRequestClose,
     onRequestOpen,
     settingsMenuOpen
-}) => (
-    <MenuLabel
+}) => {
+    if (onOpenProjectSettings) {
+        return (
+            <MenuLabel
+                open={false}
+                onOpen={onOpenProjectSettings}
+                onClose={() => {}}
+            >
+                <img
+                    src={settingsIcon}
+                    draggable={false}
+                    width={20}
+                    height={20}
+                />
+                <span className={styles.dropdownLabel}>
+                    <FormattedMessage
+                        defaultMessage="Settings"
+                        description="Settings menu"
+                        id="gui.menuBar.settings"
+                    />
+                </span>
+            </MenuLabel>
+        );
+    }
+    return (
+        <MenuLabel
         open={settingsMenuOpen}
         onOpen={onRequestOpen}
         onClose={onRequestClose}
@@ -75,13 +100,15 @@ const SettingsMenu = ({
             </MenuSection>
         </MenuBarMenu>
     </MenuLabel>
-);
+    );
+};
 
 SettingsMenu.propTypes = {
     canChangeLanguage: PropTypes.bool,
     canChangeTheme: PropTypes.bool,
     isRtl: PropTypes.bool,
     onClickDesktopSettings: PropTypes.func,
+    onOpenProjectSettings: PropTypes.func,
     onOpenCustomSettings: PropTypes.func,
     onRequestClose: PropTypes.func,
     onRequestOpen: PropTypes.func,

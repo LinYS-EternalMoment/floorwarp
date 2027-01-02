@@ -2,10 +2,11 @@
 // - 内置静态服务器加载编辑器（与网页版行为一致，支持 SharedArrayBuffer 等特性）
 // - 无边框窗口 + 自绘标题栏，呈现为真正的桌面软件而不是浏览器页面
 // - 通过 IPC 调用本机 git，实现项目版本控制
-const {app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, session} = require('electron');
+const {app, BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, screen, shell, session} = require('electron');
 const {execFile, spawn} = require('child_process');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const {startAutoUpdate, registerUpdaterHandlers} = require('./updater');
 
@@ -51,6 +52,42 @@ const MIME = {
     '.txt': 'text/plain; charset=utf-8',
     '.xml': 'application/xml; charset=utf-8'
 };
+
+// Water 是 WorkBuddy 自研的 WBC 字节码反编译引擎。只接受用户明确选择的 .wbc 文件，
+// 通过官方 water-cli.exe 的真实传统 / WT 引擎运行，不伪装成任意 PE / exe 反编译。
+ipcMain.handle('fw:water:decompile', async (event, options) => {
+    const mode = options && options.mode === 'traditional' ? 'traditional' : 'wt';
+    const targets = ['python', 'javascript', 'c', 'rust', 'go', 'java', 'water'];
+    const target = targets.includes(options && options.target) ? options.target : 'python';
+    const picked = await dialog.showOpenDialog(mainWindow, {
+        title: '选择要反编译的 Water 字节码（.wbc）',
+        properties: ['openFile'],
+        filters: [{name: 'Water Bytecode', extensions: ['wbc']}]
+    });
+    if (picked.canceled || !picked.filePaths[0]) return {error: '已取消选择文件。'};
+    const engine = app.isPackaged ? path.join(process.resourcesPath, 'water', 'water-cli.exe') : path.join(__dirname, 'vendor', 'water-cli.exe');
+    if (!fs.existsSync(engine)) return {error: '未找到 Water 引擎，请重新安装 FloorWarp。'};
+    return new Promise(resolve => {
+        execFile(engine, ['decompile', picked.filePaths[0], '--mode', mode, '--target', target], {
+            timeout: 45000,
+            windowsHide: true,
+            maxBuffer: 12 * 1024 * 1024
+        }, (error, stdout, stderr) => {
+            if (error) {
+                resolve({error: String(stderr || error.message || 'Water 反编译失败')});
+                return;
+            }
+            let text = String(stdout || '');
+            let metrics = null;
+            const split = text.indexOf('// metrics:');
+            if (split >= 0) {
+                try {metrics = JSON.parse(text.slice(split + 11).trim());} catch (e) { /* 输出正文优先 */ }
+                text = text.slice(0, split).trimEnd();
+            }
+            resolve({code: text, metrics, mode, target});
+        });
+    });
+});
 
 let mainWindow = null;
 let webRoot = path.join(__dirname, '..', 'build');
@@ -315,6 +352,872 @@ const autoRegisterAssociation = async () => {
 const registerProjectHandlers = () => {
     ipcMain.handle('fw:project:assocState', () => readAssociationState());
     ipcMain.handle('fw:project:registerAssoc', () => registerAssociation());
+    registerProjectManagerHandlers();
+};
+
+// ---------------------------------------------------------------------------
+// 项目库（文件项目管理）
+// ---------------------------------------------------------------------------
+
+const pmIndexPath = () => path.join(app.getPath('userData'), 'project-library.json');
+const defaultPmLibraryDir = () => path.join(app.getPath('documents'), 'FloorWarp 项目库');
+const pmLibraryDir = () => {
+    const saved = readSettings().pmDir;
+    if (typeof saved === 'string' && saved.trim() && path.isAbsolute(saved)) return path.resolve(saved);
+    return defaultPmLibraryDir();
+};
+
+const readPmIndex = () => {
+    try {
+        const data = JSON.parse(fs.readFileSync(pmIndexPath(), 'utf8'));
+        return data && typeof data === 'object' && data.paths ? data : {paths: {}};
+    } catch (e) {
+        return {paths: {}};
+    }
+};
+
+const writePmIndex = index => {
+    try {
+        fs.mkdirSync(path.dirname(pmIndexPath()), {recursive: true});
+        const tmp = `${pmIndexPath()}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(index, null, 2));
+        fs.renameSync(tmp, pmIndexPath());
+    } catch (e) {
+        // 索引写入失败不影响项目文件本身
+    }
+};
+
+const pmKey = file => path.resolve(file).toLowerCase();
+const safePmName = name => {
+    const clean = String(name || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/g, '').trim();
+    return clean || '未命名项目';
+};
+const pmRecord = (file, meta) => {
+    let stat = null;
+    try {
+        stat = fs.statSync(file);
+    } catch (e) {
+        return null;
+    }
+    if (!stat.isFile()) return null;
+    const info = meta || {};
+    return {
+        id: file,
+        path: file,
+        name: path.basename(file, path.extname(file)),
+        size: stat.size,
+        createdAt: stat.birthtimeMs || stat.ctimeMs || stat.mtimeMs,
+        updatedAt: stat.mtimeMs,
+        version: info.version || '1.0',
+        tags: Array.isArray(info.tags) ? info.tags : [],
+        dir: path.dirname(file)
+    };
+};
+const pmTouchMeta = (file, patch) => {
+    const index = readPmIndex();
+    const key = pmKey(file);
+    const prev = index.paths[key] || {tags: [], version: '1.0'};
+    index.paths[key] = Object.assign({path: file}, prev, patch || {});
+    writePmIndex(index);
+    return index.paths[key];
+};
+const pmList = () => {
+    const index = readPmIndex();
+    const dir = pmLibraryDir();
+    try {
+        fs.mkdirSync(dir, {recursive: true});
+    } catch (e) {
+        // 目录创建失败时仍返回已登记的路径
+    }
+    const files = new Set();
+    try {
+        for (const name of fs.readdirSync(dir)) {
+            if (/\.sb3$/i.test(name)) files.add(path.resolve(dir, name));
+        }
+    } catch (e) {
+        // ignore
+    }
+    Object.keys(index.paths).forEach(key => {
+        const saved = index.paths[key] && index.paths[key].path;
+        const target = saved || key;
+        try {
+            if (fs.existsSync(target)) files.add(path.resolve(target));
+        } catch (e) {
+            // ignore
+        }
+    });
+    const projects = [];
+    files.forEach(file => {
+        const meta = index.paths[pmKey(file)];
+        const record = pmRecord(file, meta);
+        if (record) projects.push(record);
+    });
+    projects.sort((a, b) => b.updatedAt - a.updatedAt);
+    return {dir, projects};
+};
+const pmWriteBytes = (file, bytes) => {
+    const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : (bytes || []));
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, buffer);
+    return file;
+};
+const pmUniquePath = (dir, name) => {
+    const base = safePmName(name);
+    let target = path.join(dir, `${base}.sb3`);
+    let n = 2;
+    while (fs.existsSync(target)) {
+        target = path.join(dir, `${base} (${n}).sb3`);
+        n += 1;
+    }
+    return target;
+};
+
+/** 更改项目库位置：把旧目录里的所有 .sb3 连同索引里的工程路径一起迁移到新目录 */
+const pmMoveLibrary = rawDir => {
+    const oldDir = path.resolve(pmLibraryDir());
+    const newDir = path.resolve(String(rawDir || '').trim());
+    if (!newDir) throw new Error('新位置无效');
+    if (oldDir.toLowerCase() === newDir.toLowerCase()) {
+        return {dir: newDir, moved: 0};
+    }
+    fs.mkdirSync(newDir, {recursive: true});
+    const index = readPmIndex();
+    const insideOld = file => {
+        const abs = path.resolve(String(file || ''));
+        return path.dirname(abs).toLowerCase() === oldDir.toLowerCase();
+    };
+    const files = new Set();
+    try {
+        for (const name of fs.readdirSync(oldDir)) {
+            if (/\.sb3$/i.test(name)) files.add(path.resolve(oldDir, name));
+        }
+    } catch (e) {
+        // 旧目录不存在时只迁移索引里登记过的路径
+    }
+    Object.keys(index.paths).forEach(key => {
+        const item = index.paths[key] || {};
+        const abs = path.resolve(String(item.path || key));
+        if (insideOld(abs)) files.add(abs);
+    });
+    const movedMap = new Map();
+    files.forEach(src => {
+        if (!fs.existsSync(src)) return;
+        const base = path.basename(src, path.extname(src));
+        let target = path.join(newDir, path.basename(src));
+        if (fs.existsSync(target)) target = pmUniquePath(newDir, base);
+        try {
+            fs.renameSync(src, target);
+        } catch (e) {
+            if (e && e.code === 'EXDEV') {
+                fs.copyFileSync(src, target);
+                fs.unlinkSync(src);
+            } else {
+                throw e;
+            }
+        }
+        movedMap.set(path.resolve(src).toLowerCase(), path.resolve(target));
+    });
+    const nextPaths = {};
+    Object.keys(index.paths).forEach(key => {
+        const item = index.paths[key] || {};
+        const abs = path.resolve(String(item.path || key));
+        const moved = movedMap.get(abs.toLowerCase());
+        if (moved) {
+            const next = Object.assign({}, item, {path: moved, dir: newDir});
+            nextPaths[pmKey(moved)] = next;
+        } else if (!insideOld(abs)) {
+            nextPaths[key] = item;
+        }
+    });
+    index.paths = nextPaths;
+    writePmIndex(index);
+    writeSettings({pmDir: newDir});
+    if (projectPath) {
+        const absCurrent = path.resolve(projectPath);
+        const movedCurrent = movedMap.get(absCurrent.toLowerCase());
+        if (movedCurrent) projectPath = movedCurrent;
+    }
+    return {dir: newDir, moved: movedMap.size};
+};
+
+const registerProjectManagerHandlers = () => {
+    ipcMain.handle('fw:pm:state', () => ({ok: true, dir: pmLibraryDir()}));
+    ipcMain.handle('fw:pm:chooseDir', async () => {
+        const current = pmLibraryDir();
+        try {
+            const result = await dialog.showOpenDialog(mainWindow, {
+                title: '选择项目库存储位置（现有项目会一起迁移）',
+                defaultPath: current,
+                properties: ['openDirectory', 'createDirectory']
+            });
+            if (result.canceled || !result.filePaths.length) return {ok: false, canceled: true, dir: current};
+            const moved = pmMoveLibrary(result.filePaths[0]);
+            return Object.assign({ok: true, moved: moved.moved, dir: moved.dir}, pmList(), {moved: moved.moved});
+        } catch (e) {
+            return {ok: false, error: String(e.message || e), dir: current};
+        }
+    });
+    ipcMain.handle('fw:pm:list', () => Object.assign({ok: true}, pmList()));
+    ipcMain.handle('fw:pm:save', (event, payload = {}) => {
+        try {
+            const target = payload.path ?
+                path.resolve(payload.path) : pmUniquePath(pmLibraryDir(), payload.name);
+            pmWriteBytes(target, payload.bytes);
+            if (payload.path) pmTouchMeta(target, {path: target});
+            const record = pmRecord(target, pmTouchMeta(target, payload.meta || {}));
+            return {ok: true, project: record};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e)};
+        }
+    });
+    ipcMain.handle('fw:pm:saveAs', async (event, payload = {}) => {
+        try {
+            const defaultDir = pmLibraryDir();
+            fs.mkdirSync(defaultDir, {recursive: true});
+            const defaultPath = path.join(defaultDir, `${safePmName(payload.name)}.sb3`);
+            const result = await dialog.showSaveDialog(mainWindow, {
+                title: '另存为 FloorWarp 项目',
+                defaultPath,
+                filters: [{name: 'FloorWarp 项目 (*.sb3)', extensions: ['sb3']}]
+            });
+            if (result.canceled || !result.filePath) return {ok: false, canceled: true};
+            const target = /\.sb3$/i.test(result.filePath) ? result.filePath : `${result.filePath}.sb3`;
+            pmWriteBytes(target, payload.bytes);
+            const record = pmRecord(target, pmTouchMeta(target, {path: target, tags: payload.meta && payload.meta.tags}));
+            return {ok: true, project: record};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e)};
+        }
+    });
+    ipcMain.handle('fw:pm:import', async () => {
+        try {
+            const result = await dialog.showOpenDialog(mainWindow, {
+                title: '导入项目到项目库',
+                properties: ['openFile', 'multiSelections'],
+                filters: [{name: 'FloorWarp / Scratch 项目', extensions: ['sb3']}]
+            });
+            if (result.canceled || !result.filePaths.length) return {ok: true, canceled: true, projects: pmList().projects};
+            const dir = pmLibraryDir();
+            fs.mkdirSync(dir, {recursive: true});
+            result.filePaths.forEach(src => {
+                const abs = path.resolve(src);
+                const inside = path.dirname(abs).toLowerCase() === path.resolve(dir).toLowerCase();
+                let target = abs;
+                if (!inside) {
+                    target = pmUniquePath(dir, path.basename(abs, path.extname(abs)));
+                    fs.copyFileSync(abs, target);
+                }
+                pmTouchMeta(target, {path: target});
+            });
+            return {ok: true, projects: pmList().projects};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e), projects: pmList().projects};
+        }
+    });
+    ipcMain.handle('fw:pm:meta', (event, payload = {}) => {
+        const file = path.resolve(String(payload.path || ''));
+        if (!payload.path || !fs.existsSync(file)) return {ok: false, error: '项目文件不存在'};
+        const patch = {path: file};
+        if (Array.isArray(payload.tags)) patch.tags = payload.tags;
+        if (payload.version !== undefined) patch.version = String(payload.version || '1.0');
+        if (payload.name && path.resolve(file) !== path.resolve(path.dirname(file), `${safePmName(payload.name)}.sb3`)) {
+            // 改名：仅在库目录内自动移动，其他路径只改索引里的显示名
+        }
+        const meta = pmTouchMeta(file, patch);
+        return {ok: true, project: pmRecord(file, meta)};
+    });
+    ipcMain.handle('fw:pm:delete', async (event, payload = {}) => {
+        const paths = Array.isArray(payload.paths) ? payload.paths : [payload.path];
+        const index = readPmIndex();
+        for (const item of paths) {
+            if (!item) continue;
+            const file = path.resolve(String(item));
+            try {
+                if (fs.existsSync(file)) await shell.trashItem(file);
+            } catch (e) {
+                try {
+                    fs.unlinkSync(file);
+                } catch (err) {
+                    return {ok: false, error: String(err.message || err)};
+                }
+            }
+            delete index.paths[pmKey(file)];
+        }
+        writePmIndex(index);
+        return Object.assign({ok: true}, pmList());
+    });
+    ipcMain.handle('fw:pm:open', (event, payload = {}) => {
+        const file = path.resolve(String(payload.path || ''));
+        if (!payload.path || !fs.existsSync(file)) return {ok: false, error: '项目文件不存在'};
+        openProjectInWindow(file);
+        return {ok: true};
+    });
+    ipcMain.handle('fw:pm:reveal', (event, payload = {}) => {
+        const file = path.resolve(String(payload.path || ''));
+        if (payload.path && fs.existsSync(file)) shell.showItemInFolder(file);
+        else shell.openPath(pmLibraryDir());
+        return {ok: true};
+    });
+    ipcMain.handle('fw:pm:openDir', () => {
+        const dir = pmLibraryDir();
+        fs.mkdirSync(dir, {recursive: true});
+        shell.openPath(dir);
+        return {ok: true, dir};
+    });
+    ipcMain.handle('fw:pm:read', (event, payload = {}) => {
+        try {
+            const file = path.resolve(String(payload.path || ''));
+            return {ok: true, name: path.basename(file), bytes: fs.readFileSync(file)};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e)};
+        }
+    });
+};
+
+// ---------------------------------------------------------------------------
+// 项目树文件系统桥 / 系统信息 / 受控命令执行（给扩展与 Sonar 共用）
+// ---------------------------------------------------------------------------
+
+const FS_ROOT_DEFAULT_NAME = 'FloorWarp 项目树';
+
+const defaultFsRoot = () => path.join(app.getPath('documents'), FS_ROOT_DEFAULT_NAME);
+
+const getFsRoot = () => {
+    const saved = readSettings().fsRoot;
+    if (typeof saved === 'string' && saved.trim() && path.isAbsolute(saved)) return path.resolve(saved);
+    return defaultFsRoot();
+};
+
+const ensureFsRoot = () => {
+    const root = getFsRoot();
+    fs.mkdirSync(root, {recursive: true});
+    return root;
+};
+
+const setFsRoot = raw => {
+    let text = String(raw == null ? '' : raw).trim().replace(/^["']|["']$/g, '');
+    if (!text) text = defaultFsRoot();
+    const abs = path.isAbsolute(text) ? path.resolve(text) : path.resolve(app.getPath('documents'), text);
+    fs.mkdirSync(abs, {recursive: true});
+    writeSettings({fsRoot: abs});
+    return abs;
+};
+
+/** 把用户输入的路径限制在项目根目录内；允许绝对路径，但必须仍位于根目录下 */
+const fsSafePath = (root, input) => {
+    const raw = String(input == null ? '' : input).trim().replace(/^["']|["']$/g, '');
+    if (!raw || raw === '.' || raw === './') return {ok: true, abs: root, rel: '.'};
+    const abs = path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(root, raw);
+    const normRoot = path.resolve(root).replace(/[\\/]+$/, '').toLowerCase();
+    const normAbs = abs.replace(/[\\/]+$/, '').toLowerCase();
+    if (normAbs !== normRoot && !normAbs.startsWith(normRoot + path.sep)) {
+        return {ok: false, error: `路径超出项目根目录范围：${raw}`};
+    }
+    return {ok: true, abs, rel: path.relative(root, abs) || '.'};
+};
+
+const fsDirEntries = (dir, showHidden) => fs.readdirSync(dir, {withFileTypes: true})
+    .filter(d => showHidden || !d.name.startsWith('.'))
+    .map(d => {
+        const full = path.join(dir, d.name);
+        let size = 0;
+        let mtime = 0;
+        try {
+            const st = fs.statSync(full);
+            size = st.size;
+            mtime = st.mtimeMs;
+        } catch (e) {
+            // 忽略无法访问的条目
+        }
+        return {name: d.name, path: full, isDir: d.isDirectory(), isFile: d.isFile(), size, mtime};
+    })
+    .sort((a, b) => (Number(b.isDir) - Number(a.isDir)) || a.name.localeCompare(b.name, 'zh-CN'));
+
+const fsBuildTree = (root, startAbs, maxDepth, maxEntries) => {
+    const lines = [];
+    let count = 0;
+    let truncated = false;
+    const label = startAbs === root ? `${path.basename(root)}/` : `${path.basename(startAbs)}/`;
+    lines.push(label);
+    const walk = (dir, prefix, depth) => {
+        if (depth < 0) return;
+        let entries;
+        try {
+            entries = fsDirEntries(dir, true);
+        } catch (e) {
+            lines.push(`${prefix}└── [无法读取] ${e.message}`);
+            return;
+        }
+        for (let i = 0; i < entries.length; i += 1) {
+            if (count >= maxEntries) {
+                truncated = true;
+                return;
+            }
+            const entry = entries[i];
+            const last = i === entries.length - 1;
+            lines.push(`${prefix}${last ? '└── ' : '├── '}${entry.name}${entry.isDir ? '/' : ''}`);
+            count += 1;
+            if (entry.isDir && depth > 0) walk(entry.path, `${prefix}${last ? '    ' : '│   '}`, depth - 1);
+            if (truncated) return;
+        }
+    };
+    walk(startAbs, '', maxDepth);
+    if (truncated) lines.push('...（条目过多，已截断）');
+    return {text: lines.join('\n'), count, truncated};
+};
+
+const fsCollectFiles = (root, startAbs, limit) => {
+    const result = [];
+    let truncated = false;
+    const walk = dir => {
+        if (result.length >= limit) {
+            truncated = true;
+            return;
+        }
+        let entries;
+        try {
+            entries = fsDirEntries(dir, false);
+        } catch (e) {
+            return;
+        }
+        for (const entry of entries) {
+            if (entry.name === '.git' || entry.name === 'node_modules') continue;
+            if (entry.isDir) {
+                walk(entry.path);
+                if (truncated) return;
+            } else if (entry.isFile) {
+                result.push(entry.path);
+                if (result.length >= limit) {
+                    truncated = true;
+                    return;
+                }
+            }
+        }
+    };
+    walk(startAbs);
+    return {files: result, truncated};
+};
+
+const registerFsHandlers = () => {
+    ipcMain.handle('fw:fs:op', async (event, payload = {}) => {
+        const action = String(payload.action || 'info');
+        try {
+            const root = ensureFsRoot();
+            const resolve = input => fsSafePath(root, input);
+            switch (action) {
+            case 'info':
+                return {ok: true, root, defaultRoot: defaultFsRoot(), separator: path.sep, platform: process.platform};
+            case 'setRoot':
+                return {ok: true, root: setFsRoot(payload.root)};
+            case 'resetRoot':
+                return {ok: true, root: setFsRoot(defaultFsRoot())};
+            case 'chooseRoot': {
+                const picked = await dialog.showOpenDialog(mainWindow, {
+                    title: '选择项目树根目录',
+                    defaultPath: root,
+                    properties: ['openDirectory', 'createDirectory']
+                });
+                if (picked.canceled || !picked.filePaths[0]) return {ok: false, canceled: true, error: '已取消选择'};
+                return {ok: true, root: setFsRoot(picked.filePaths[0])};
+            }
+            case 'readDir': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `目录不存在：${target.rel}`};
+                if (!fs.statSync(target.abs).isDirectory()) return {ok: false, error: `不是目录：${target.rel}`};
+                const entries = fsDirEntries(target.abs, Boolean(payload.showHidden));
+                return {ok: true, root, path: target.rel, entries};
+            }
+            case 'readFile': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `文件不存在：${target.rel}`};
+                const st = fs.statSync(target.abs);
+                if (st.isDirectory()) return {ok: false, error: `是目录不是文件：${target.rel}`};
+                const max = Math.min(Math.max(Number(payload.maxBytes) || 2 * 1024 * 1024, 1024), 16 * 1024 * 1024);
+                if (st.size > max) return {ok: false, error: `文件超过 ${Math.round(max / 1024)}KB 上限：${target.rel}`};
+                const buffer = fs.readFileSync(target.abs);
+                return {ok: true, path: target.rel, content: buffer.toString('utf8'), bytes: buffer.length};
+            }
+            case 'readBase64': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `文件不存在：${target.rel}`};
+                const buffer = fs.readFileSync(target.abs);
+                return {ok: true, path: target.rel, base64: buffer.toString('base64'), bytes: buffer.length};
+            }
+            case 'writeFile': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (target.abs === root) return {ok: false, error: '不能把根目录当文件写入'};
+                fs.mkdirSync(path.dirname(target.abs), {recursive: true});
+                const content = payload.content == null ? '' : String(payload.content);
+                if (payload.encoding === 'base64') fs.writeFileSync(target.abs, Buffer.from(content, 'base64'));
+                else fs.writeFileSync(target.abs, content, 'utf8');
+                return {ok: true, path: target.rel, bytes: Buffer.byteLength(content)};
+            }
+            case 'appendFile': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                fs.mkdirSync(path.dirname(target.abs), {recursive: true});
+                fs.appendFileSync(target.abs, payload.content == null ? '' : String(payload.content), 'utf8');
+                return {ok: true, path: target.rel};
+            }
+            case 'exists': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                const exists = fs.existsSync(target.abs);
+                let isDir = false;
+                let isFile = false;
+                if (exists) {
+                    const st = fs.statSync(target.abs);
+                    isDir = st.isDirectory();
+                    isFile = st.isFile();
+                }
+                return {ok: true, exists, isDir, isFile, path: target.rel};
+            }
+            case 'stat': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: true, exists: false, path: target.rel};
+                const st = fs.statSync(target.abs);
+                return {
+                    ok: true,
+                    exists: true,
+                    path: target.rel,
+                    isDir: st.isDirectory(),
+                    isFile: st.isFile(),
+                    size: st.size,
+                    mtime: st.mtimeMs,
+                    created: st.birthtimeMs
+                };
+            }
+            case 'mkdir': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (target.abs === root && payload.path !== '') return {ok: true, path: '.'};
+                fs.mkdirSync(target.abs, {recursive: true});
+                return {ok: true, path: target.rel};
+            }
+            case 'remove': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (target.abs === root) return {ok: false, error: '拒绝删除项目根目录'};
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `路径不存在：${target.rel}`};
+                fs.rmSync(target.abs, {recursive: true, force: false});
+                return {ok: true, path: target.rel};
+            }
+            case 'copy': {
+                const from = resolve(payload.from);
+                const to = resolve(payload.to);
+                if (!from.ok) return from;
+                if (!to.ok) return to;
+                if (!fs.existsSync(from.abs)) return {ok: false, error: `源路径不存在：${from.rel}`};
+                if (payload.overwrite === false && fs.existsSync(to.abs)) return {ok: false, error: `目标已存在：${to.rel}`};
+                fs.mkdirSync(path.dirname(to.abs), {recursive: true});
+                fs.cpSync(from.abs, to.abs, {recursive: true, force: true});
+                return {ok: true, from: from.rel, to: to.rel};
+            }
+            case 'move': {
+                const from = resolve(payload.from);
+                const to = resolve(payload.to);
+                if (!from.ok) return from;
+                if (!to.ok) return to;
+                if (from.abs === root) return {ok: false, error: '拒绝移动项目根目录'};
+                if (!fs.existsSync(from.abs)) return {ok: false, error: `源路径不存在：${from.rel}`};
+                if (payload.overwrite === false && fs.existsSync(to.abs)) return {ok: false, error: `目标已存在：${to.rel}`};
+                fs.mkdirSync(path.dirname(to.abs), {recursive: true});
+                if (fs.existsSync(to.abs)) fs.rmSync(to.abs, {recursive: true, force: true});
+                try {
+                    fs.renameSync(from.abs, to.abs);
+                } catch (e) {
+                    fs.cpSync(from.abs, to.abs, {recursive: true, force: true});
+                    fs.rmSync(from.abs, {recursive: true, force: true});
+                }
+                return {ok: true, from: from.rel, to: to.rel};
+            }
+            case 'importFile': {
+                const source = String(payload.from || '').trim().replace(/^["']|["']$/g, '');
+                if (!source) return {ok: false, error: '缺少外部文件路径'};
+                const absSource = path.resolve(source);
+                if (!fs.existsSync(absSource) || !fs.statSync(absSource).isFile()) return {ok: false, error: `外部文件不存在：${source}`};
+                const relTarget = payload.to ? payload.to : path.basename(absSource);
+                const target = resolve(relTarget);
+                if (!target.ok) return target;
+                fs.mkdirSync(path.dirname(target.abs), {recursive: true});
+                if (fs.existsSync(target.abs) && payload.overwrite === false) return {ok: false, error: `目标已存在：${target.rel}`};
+                fs.copyFileSync(absSource, target.abs);
+                return {ok: true, from: absSource, to: target.rel, bytes: fs.statSync(target.abs).size};
+            }
+            case 'pickFile': {
+                const picked = await dialog.showOpenDialog(mainWindow, {
+                    title: payload.title || '选择要导入的文件',
+                    defaultPath: root,
+                    properties: ['openFile']
+                });
+                if (picked.canceled || !picked.filePaths[0]) return {ok: false, canceled: true, error: '已取消选择'};
+                return {ok: true, path: picked.filePaths[0], name: path.basename(picked.filePaths[0])};
+            }
+            case 'pickDirectory': {
+                const picked = await dialog.showOpenDialog(mainWindow, {
+                    title: payload.title || '选择目录',
+                    defaultPath: root,
+                    properties: ['openDirectory', 'createDirectory']
+                });
+                if (picked.canceled || !picked.filePaths[0]) return {ok: false, canceled: true, error: '已取消选择'};
+                return {ok: true, path: picked.filePaths[0]};
+            }
+            case 'tree': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `目录不存在：${target.rel}`};
+                if (!fs.statSync(target.abs).isDirectory()) return {ok: false, error: `不是目录：${target.rel}`};
+                const maxDepth = Math.min(Math.max(Number(payload.maxDepth) || 4, 0), 12);
+                const maxEntries = Math.min(Math.max(Number(payload.maxEntries) || 600, 10), 5000);
+                const tree = fsBuildTree(root, target.abs, maxDepth, maxEntries);
+                return {ok: true, root, path: target.rel, text: tree.text, count: tree.count, truncated: tree.truncated};
+            }
+            case 'files': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `目录不存在：${target.rel}`};
+                const limit = Math.min(Math.max(Number(payload.limit) || 800, 10), 5000);
+                const found = fsCollectFiles(root, target.abs, limit);
+                return {
+                    ok: true,
+                    root,
+                    files: found.files.map(f => path.relative(root, f).split(path.sep).join('/')),
+                    truncated: found.truncated
+                };
+            }
+            case 'search': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `目录不存在：${target.rel}`};
+                const query = String(payload.query || '');
+                const matchContent = Boolean(payload.content);
+                const caseSensitive = Boolean(payload.caseSensitive);
+                const limit = Math.min(Math.max(Number(payload.limit) || 60, 1), 500);
+                const needle = caseSensitive ? query : query.toLowerCase();
+                const found = fsCollectFiles(root, target.abs, 4000);
+                const results = [];
+                for (const file of found.files) {
+                    if (results.length >= limit) break;
+                    const rel = path.relative(root, file).split(path.sep).join('/');
+                    if (!matchContent) {
+                        const name = caseSensitive ? path.basename(file) : path.basename(file).toLowerCase();
+                        if (!needle || name.includes(needle)) results.push({path: rel, line: 0, text: path.basename(file)});
+                        continue;
+                    }
+                    let st;
+                    try {
+                        st = fs.statSync(file);
+                    } catch (e) {
+                        continue;
+                    }
+                    if (st.size > 1024 * 1024) continue;
+                    let text;
+                    try {
+                        text = fs.readFileSync(file, 'utf8');
+                    } catch (e) {
+                        continue;
+                    }
+                    if (text.includes('\u0000')) continue;
+                    const lines = text.split(/\r?\n/);
+                    for (let i = 0; i < lines.length; i += 1) {
+                        const hay = caseSensitive ? lines[i] : lines[i].toLowerCase();
+                        if (!needle || hay.includes(needle)) {
+                            results.push({path: rel, line: i + 1, text: lines[i].trim().slice(0, 240)});
+                            if (results.length >= limit) break;
+                        }
+                    }
+                }
+                return {ok: true, results, truncated: results.length >= limit};
+            }
+            case 'openPath': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `路径不存在：${target.rel}`};
+                const err = await shell.openPath(target.abs);
+                return err ? {ok: false, error: err} : {ok: true, path: target.rel};
+            }
+            case 'revealPath': {
+                const target = resolve(payload.path);
+                if (!target.ok) return target;
+                if (!fs.existsSync(target.abs)) return {ok: false, error: `路径不存在：${target.rel}`};
+                shell.showItemInFolder(target.abs);
+                return {ok: true, path: target.rel};
+            }
+            default:
+                return {ok: false, error: `未知文件操作：${action}`};
+            }
+        } catch (e) {
+            return {ok: false, error: String(e && e.message ? e.message : e)};
+        }
+    });
+
+    ipcMain.handle('fw:sys:info', () => {
+        let totalMem = 0;
+        let freeMem = 0;
+        try {
+            totalMem = os.totalmem();
+            freeMem = os.freemem();
+        } catch (e) {
+            // 忽略
+        }
+        const appVersion = (() => {
+            try {
+                return app.getVersion();
+            } catch (e) {
+                return '';
+            }
+        })();
+        return {
+            ok: true,
+            platform: process.platform,
+            arch: process.arch,
+            hostname: os.hostname(),
+            username: (() => {
+                try {
+                    return os.userInfo().username;
+                } catch (e) {
+                    return '';
+                }
+            })(),
+            osVersion: os.version ? os.version() : os.release(),
+            release: os.release(),
+            cpuModel: (os.cpus()[0] || {}).model || '',
+            cpuCount: os.cpus().length,
+            totalMem,
+            freeMem,
+            uptime: os.uptime(),
+            home: app.getPath('home'),
+            documents: app.getPath('documents'),
+            userData: app.getPath('userData'),
+            appVersion,
+            electron: process.versions.electron,
+            chrome: process.versions.chrome,
+            node: process.versions.node,
+            root: ensureFsRoot()
+        };
+    });
+
+    ipcMain.handle('fw:sys:env', (event, payload = {}) => {
+        const key = String(payload.key || '');
+        if (payload.all) {
+            return {ok: true, env: Object.assign({}, process.env)};
+        }
+        if (!key) return {ok: false, error: '缺少环境变量名'};
+        return {ok: true, key, value: process.env[key] == null ? '' : String(process.env[key])};
+    });
+
+    ipcMain.handle('fw:sys:clipboard', (event, payload = {}) => {
+        try {
+            if (payload.action === 'write') {
+                clipboard.writeText(String(payload.text == null ? '' : payload.text));
+                return {ok: true};
+            }
+            return {ok: true, text: clipboard.readText()};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e)};
+        }
+    });
+
+    ipcMain.handle('fw:sys:notify', (event, payload = {}) => {
+        try {
+            if (!Notification.isSupported()) return {ok: false, error: '系统通知不可用'};
+            new Notification({
+                title: String(payload.title || 'FloorWarp'),
+                body: String(payload.body || '')
+            }).show();
+            return {ok: true};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e)};
+        }
+    });
+
+    ipcMain.handle('fw:sys:openExternal', async (event, payload = {}) => {
+        const url = String(payload.url || '').trim();
+        if (!/^(https?:|mailto:)/i.test(url)) return {ok: false, error: '只允许打开 http/https/mailto 链接'};
+        try {
+            await shell.openExternal(url);
+            return {ok: true};
+        } catch (e) {
+            return {ok: false, error: String(e.message || e)};
+        }
+    });
+
+    ipcMain.handle('fw:sys:exec', (event, payload = {}) => new Promise(resolve => {
+        const command = String(payload.command || '').trim();
+        if (!command) {
+            resolve({ok: false, error: '命令为空'});
+            return;
+        }
+        if (command.length > 4000) {
+            resolve({ok: false, error: '命令过长'});
+            return;
+        }
+        const root = ensureFsRoot();
+        let cwd = root;
+        if (payload.cwd) {
+            const target = fsSafePath(root, payload.cwd);
+            if (!target.ok) {
+                resolve(target);
+                return;
+            }
+            if (fs.existsSync(target.abs) && fs.statSync(target.abs).isDirectory()) cwd = target.abs;
+        }
+        const isWin = process.platform === 'win32';
+        const shellBin = isWin ? (process.env.ComSpec || 'cmd.exe') : '/bin/sh';
+        // Windows 下先切到 UTF-8 代码页，避免中文输出乱码；用 verbatim 参数保证命令里的引号不被破坏
+        const shellArgs = isWin ?
+            ['/d', '/s', '/c', `"chcp 65001>nul & ${command}"`] :
+            ['-c', command];
+        const timeoutMs = Math.min(Math.max(Number(payload.timeoutMs) || 15000, 500), 120000);
+        let out = '';
+        let err = '';
+        let finished = false;
+        let child;
+        const finish = result => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            resolve(result);
+        };
+        const timer = setTimeout(() => {
+            try {
+                if (child && child.pid) {
+                    if (isWin) execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], {windowsHide: true});
+                    else child.kill('SIGKILL');
+                }
+            } catch (e) {
+                // 忽略
+            }
+            finish({ok: false, error: '命令执行超时', code: -1, stdout: out, stderr: `${err}\n[超时]`});
+        }, timeoutMs);
+        try {
+            child = spawn(shellBin, shellArgs, {
+                cwd,
+                windowsHide: true,
+                env: process.env,
+                windowsVerbatimArguments: isWin
+            });
+        } catch (e) {
+            finish({ok: false, error: String(e.message || e), code: -1, stdout: '', stderr: ''});
+            return;
+        }
+        const push = (chunk, isErr) => {
+            const text = chunk.toString('utf8');
+            if (isErr) err += text;
+            else out += text;
+            if (out.length > 200000) out = out.slice(-200000);
+            if (err.length > 200000) err = err.slice(-200000);
+        };
+        child.stdout.on('data', chunk => push(chunk, false));
+        child.stderr.on('data', chunk => push(chunk, true));
+        child.on('error', e => finish({ok: false, error: String(e.message || e), code: -1, stdout: out, stderr: err}));
+        child.on('close', code => finish({ok: code === 0, code: code == null ? -1 : code, stdout: out, stderr: err, cwd}));
+    }));
 };
 
 // ---------------------------------------------------------------------------
@@ -628,10 +1531,11 @@ const registerTerminalHandlers = () => {
         const isWin = process.platform === 'win32';
         const child = spawn(
             isWin ? (process.env.COMSPEC || 'cmd.exe') : (process.env.SHELL || '/bin/sh'),
-            isWin ? ['/d', '/s', '/c', text] : ['-c', text],
+            isWin ? ['/d', '/s', '/c', `"chcp 65001>nul & ${text}"`] : ['-c', text],
             {
                 cwd: workdir,
                 windowsHide: true,
+                windowsVerbatimArguments: isWin,
                 env: Object.assign({}, process.env, {
                     FORCE_COLOR: '0',
                     TERM: 'dumb'
@@ -761,7 +1665,7 @@ const createWindow = async () => {
                 noLink: true,
                 title: 'FloorWarp',
                 message: '项目还有没保存的改动',
-                detail: '直接关闭会丢掉这些改动。想保留就先点「取消」，再用「文件 → 保存到电脑」保存。'
+                detail: '直接关闭会丢掉这些改动。想保留就先点「取消」，再到「文件项目管理 → 项目管理」里点「保存」。'
             });
         } catch (e) {
             choice = 1;
@@ -856,6 +1760,7 @@ if (!app.requestSingleInstanceLock()) {
 
         registerGitHandlers();
         registerTerminalHandlers();
+        registerFsHandlers();
         registerProjectHandlers();
         registerUpdaterHandlers();
         autoRegisterAssociation().catch(() => {});

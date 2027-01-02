@@ -13,9 +13,12 @@ import {isDesktop} from '../desktop.js';
 import {is3DTarget, notify} from '../engine.js';
 import {createNode, getNodes, saveNodes} from '../nodes.js';
 import UpdatePanel from './update-panel.jsx';
+import FileProjectPanel from './file-project-panel.jsx';
 import TopbarIcon from './topbar-icons.jsx';
 import {commitProject} from './git-panel.jsx';
+import {exportStandaloneHtml} from '../export-standalone.js';
 import {createHistory} from './history.js';
+import {registerSuperMenuHandlers} from '../super-menu/core.js';
 import AnimationTimeline from './animation-timeline.jsx';
 import ExtensionHub from './extension-hub.jsx';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
@@ -25,6 +28,8 @@ import TerminalPanel from './terminal.jsx';
 import ThemeToggle from './theme-toggle.jsx';
 import {BrandCube} from './title-bar.jsx';
 import VersionStage from './version-stage.jsx';
+import ZtodoPanel from '../ztodo/ztodo.jsx';
+import SonarPanel from '../sonar/sonar.jsx';
 import {loadVersions, removeVersion, saveVersion} from './versions.js';
 import WindowControls from './window-controls.jsx';
 import {
@@ -40,7 +45,8 @@ import {
     getEditingTarget,
     getTargets,
     round2,
-    useVmEvents
+    useVmEvents,
+    SiteLinks
 } from './shell-common.jsx';
 import styles from './shell.css';
 
@@ -61,7 +67,9 @@ const WORKBENCH_TABS = [
     {id: 'modeler', label: '3D 建模'},
     {id: 'anim', label: '动画'},
     {id: 'versions', label: '版本舞台'},
-    {id: 'vcs', label: '热更新'},
+    {id: 'vcs', label: '文件项目管理'},
+    {id: 'ztodo', label: '转码'},
+    {id: 'sonar', label: 'Sonar'},
     {id: 'store', label: '扩展'}
 ];
 
@@ -222,6 +230,29 @@ const TurboShell = props => {
         setSelectedNodeId(null);
         showToast('已删除节点，可按 Ctrl+Z 撤销');
     };
+    const deleteTargetById = id => {
+        const target = getTargets(vm).find(item => item.id === id);
+        if (!target || target.isStage) return;
+        const name = target.getName();
+        if (!window.confirm(`删除角色「${name}」？挂在这个角色下的节点会一起删掉，此操作不可撤销。`)) return;
+        const all = getNodes(vm);
+        const removed = new Set(all.filter(node => node.parent === id).map(node => node.id));
+        let grew = true;
+        while (grew) {
+            grew = false;
+            all.forEach(node => {
+                if (!removed.has(node.id) && node.parent && removed.has(node.parent)) {
+                    removed.add(node.id);
+                    grew = true;
+                }
+            });
+        }
+        commitNodes(all.filter(node => !removed.has(node.id)));
+        vm.deleteSprite(id);
+        vm.emitTargetsUpdate();
+        if (selectedNodeId && removed.has(selectedNodeId)) setSelectedNodeId(null);
+        showToast(`已删除角色「${name}」`, 'warn');
+    };
     const handleNodeDuplicate = () => {
         if (!selectedNodeId) return;
         const current = getNodes(vm);
@@ -342,8 +373,54 @@ const TurboShell = props => {
         if (stageTabId === id) setStageTabId('live');
     };
 
+    React.useEffect(() => registerSuperMenuHandlers({
+        getVersions: () => loadVersions(),
+        onVersionsChanged: () => setVersions(loadVersions()),
+        manageVersions: () => {
+            setWorkbenchOpen(true);
+            setWorkbenchTab('versions');
+        },
+        openExtensionHub: () => setHubOpen(true),
+        openSettings: () => setPerfOpen(true),
+        openTerminal: () => setTerminalOpen(true),
+        openSonar: () => {
+            setWorkbenchOpen(true);
+            setWorkbenchTab('sonar');
+        },
+        openCommand: () => setCommandOpen(true),
+        exportHtml: handleExportHtml,
+        saveProject: () => {
+            if (typeof vm.saveProjectSb3 === 'function') {
+                vm.saveProjectSb3().then(() => showToast('项目已保存', 'ok'))
+                    .catch(() => showToast('保存项目失败', 'warn'));
+            }
+        },
+        toggleTurbo: () => {
+            const next = !(vm.runtime && vm.runtime.turboMode);
+            vm.setTurboMode(next);
+            showToast(`Turbo 模式：${next ? '开' : '关'}`, 'ok');
+        },
+        toggleFramerate: () => {
+            const current = vm.runtime && vm.runtime.frameLoop && vm.runtime.frameLoop.framerate;
+            const next = current === 30 ? 60 : 30;
+            vm.setFramerate(next);
+            showToast(`帧率：${next} FPS`, 'ok');
+        }
+    }), [vm]);
+
+    const handleExportHtml = async () => {
+        showToast('正在生成单文件作品…');
+        const res = await exportStandaloneHtml(vm, '');
+        if (res.ok) {
+            showToast(`已导出 ${res.name}（${Math.round(res.size / 1024 / 1024 * 10) / 10} MB），双击即可游玩`, 'ok');
+        } else {
+            showToast(`导出失败：${res.error}`, 'warn');
+        }
+    };
+
     const commands = [
         {id: 'run', group: '运行', title: '运行项目', combo: [combo('space'), combo('f5')], run: handleRun, allowInModeler: true},
+        {id: 'exporthtml', group: '版本控制', title: '导出单文件 HTML 作品（可分享）', run: () => handleExportHtml(), allowInInput: true},
         {id: 'stop', group: '运行', title: '停止项目', combo: combo('f5', {shift: true}), run: handleStop, allowInModeler: true},
         {id: 'add2d', group: '角色', title: '新建 2D 角色', combo: combo('2', {ctrl: true, shift: true}), run: handleCreate2D},
         {id: 'add3d', group: '角色', title: '新建 3D 角色（立方体）', combo: combo('3', {ctrl: true, shift: true}), run: handleCreate3D},
@@ -407,6 +484,7 @@ const TurboShell = props => {
                                     if (id === selectedNodeId) setSelectedNodeId(null);
                                     commitNodes(getNodes(vm).filter(node => node.id !== id));
                                 }}
+                                onRemoveTarget={deleteTargetById}
                                 onSelectNode={setSelectedNodeId}
                             />
                         </div>
@@ -529,11 +607,35 @@ const TurboShell = props => {
                 </div>
             );
         }
+        if (workbenchTab === 'ztodo') {
+            return (
+                <div className={styles.wbBody}>
+                    <div className={styles.wbMain}>
+                        <ZtodoPanel vm={vm} />
+                    </div>
+                </div>
+            );
+        }
+        if (workbenchTab === 'sonar') {
+            return (
+                <div className={styles.wbBody}>
+                    <div className={styles.wbMain}>
+                        <SonarPanel vm={vm} />
+                    </div>
+                </div>
+            );
+        }
         if (workbenchTab === 'vcs') {
             return (
                 <div className={styles.wbBody}>
                     <div className={styles.wbMain}>
-                        <UpdatePanel />
+                        <FileProjectPanel
+                            vm={vm}
+                            onAskSonar={() => {
+                                setWorkbenchOpen(true);
+                                setWorkbenchTab('sonar');
+                            }}
+                        />
                     </div>
                 </div>
             );
@@ -563,57 +665,55 @@ const TurboShell = props => {
                 <span className={styles.titleDivider} />
                 <span className={styles.godotTopSpacer} />
                 <div className={styles.twTopActions}>
+                    <SiteLinks className={styles.switchModeBtn} />
+                    <ThemeToggle />
+                    <WindowControls />
+                </div>
+            </div>
+            <div className={styles.twTabTools}>
+                <div className={styles.shellToolGroup}>
                     <button
-                        className={classNames(styles.runBtn, running && styles.runBtnRunning)}
-                        title="运行项目（空格）"
-                        type="button"
-                        onClick={handleRun}
-                    ><TopbarIcon name="play" /></button>
-                    <button className={styles.stopBtn} title="停止项目" type="button" onClick={handleStop}><TopbarIcon name="stop" /></button>
-                    <button
-                        className={classNames(styles.switchModeBtn, workbenchOpen && styles.switchModeBtnActive)}
-                        title="工作台：2D 画布 / 3D 建模 / 热更新 / 扩展（Ctrl+B）"
+                        className={classNames(styles.shellToolBtn, workbenchOpen && styles.shellToolBtnActive)}
+                        title="工作台：2D 画布 / 3D 建模 / 文件项目管理 / 扩展（Ctrl+B）"
                         type="button"
                         onClick={() => setWorkbenchOpen(open => !open)}
                     ><TopbarIcon name="extensions" /></button>
                     <button
-                        className={styles.switchModeBtn}
+                        className={styles.shellToolBtn}
                         title="命令面板（Ctrl+K）"
                         type="button"
                         onClick={() => setCommandOpen(true)}
                     ><TopbarIcon name="command" /></button>
                     <button
-                        className={styles.switchModeBtn}
+                        className={styles.shellToolBtn}
                         title="键盘快捷键速查（F1）"
                         type="button"
                         onClick={() => setHelpOpen(true)}
                     ><TopbarIcon name="help" /></button>
                     <button
-                        className={styles.switchModeBtn}
+                        className={styles.shellToolBtn}
                         title="设置中心（Ctrl+Shift+P）"
                         type="button"
                         onClick={() => setPerfOpen(true)}
                     ><TopbarIcon name="settings" /></button>
                     <button
-                        className={styles.switchModeBtn}
+                        className={styles.shellToolBtn}
                         title="扩展中心（Ctrl+E）"
                         type="button"
                         onClick={() => setHubOpen(true)}
                     ><TopbarIcon name="extensions" /></button>
                     <button
-                        className={styles.switchModeBtn}
+                        className={styles.shellToolBtn}
                         title="终端（F2）"
                         type="button"
                         onClick={() => setTerminalOpen(true)}
                     ><TopbarIcon name="terminal" /></button>
                     <button
-                        className={styles.switchModeBtn}
+                        className={styles.shellToolBtn}
                         title="返回模式选择"
                         type="button"
                         onClick={leaveMode}
                     ><TopbarIcon name="switch" /></button>
-                    <ThemeToggle />
-                    <WindowControls />
                 </div>
             </div>
             <div className={styles.twContent}>{children}</div>

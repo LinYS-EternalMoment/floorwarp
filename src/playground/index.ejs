@@ -73,6 +73,88 @@
       .splash-reset:disabled {
         opacity: 0.8;
       }
+
+      /* 开场动画：从官网 docs/index.html 的 1.5s splash 复制，适配应用本体 */
+      .fw-intro {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0b0713;
+        transition: opacity 0.55s ease, visibility 0.55s;
+      }
+      .fw-intro::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(50rem 34rem at 50% 34%, rgba(139, 92, 246, .28), transparent 70%),
+          radial-gradient(30rem 24rem at 82% 88%, rgba(99, 102, 241, .14), transparent 72%);
+      }
+      .fw-intro::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: .4;
+        background-image:
+          linear-gradient(rgba(167, 139, 250, .06) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(167, 139, 250, .06) 1px, transparent 1px);
+        background-size: 64px 64px;
+        -webkit-mask-image: radial-gradient(circle at 50% 45%, #000, transparent 78%);
+        mask-image: radial-gradient(circle at 50% 45%, #000, transparent 78%);
+      }
+      .fw-intro .hero {
+        position: relative;
+        z-index: 1;
+        text-align: center;
+        padding: 24px;
+        animation: fwIntroRise .9s cubic-bezier(.2, .7, .2, 1) both;
+      }
+      @keyframes fwIntroRise {
+        from { opacity: 0; transform: translateY(18px); }
+        to { opacity: 1; transform: none; }
+      }
+      .fw-intro .logo {
+        width: 112px;
+        height: 112px;
+        display: block;
+        margin: 0 auto;
+        border-radius: 26px;
+        box-shadow: 0 18px 60px rgba(139, 92, 246, .45), 0 0 0 1px rgba(167, 139, 250, .22);
+        animation: fwIntroGlow 4.5s ease-in-out infinite;
+      }
+      @keyframes fwIntroGlow {
+        0%, 100% { box-shadow: 0 18px 60px rgba(139, 92, 246, .4), 0 0 0 1px rgba(167, 139, 250, .22); }
+        50% { box-shadow: 0 18px 76px rgba(139, 92, 246, .62), 0 0 0 1px rgba(167, 139, 250, .34); }
+      }
+      .fw-intro .word {
+        margin: 30px 0 0;
+        font-size: clamp(34px, 6vw, 58px);
+        font-weight: 800;
+        letter-spacing: .02em;
+        background: linear-gradient(180deg, #fff, #c9b8ff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .fw-intro .tag3d {
+        margin-top: 12px;
+        font-size: 13px;
+        letter-spacing: .34em;
+        color: #8d81b5;
+        font-weight: 700;
+      }
+      body.fw-intro-ready .fw-intro {
+        opacity: 0;
+        visibility: hidden;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .fw-intro .hero, .fw-intro .logo { animation: none; }
+      }
     </style>
   </head>
   <body>
@@ -186,6 +268,39 @@
       })();
     </script>
 
+    <div class="fw-intro" id="fwIntro" aria-hidden="true">
+      <div class="hero">
+        <img class="logo" src="<%= htmlWebpackPlugin.options.root %>images/floorwarp-icon.png" alt="FloorWarp">
+        <h1 class="word">FloorWarp</h1>
+        <div class="tag3d">3D BLOCKS</div>
+      </div>
+    </div>
+
     <div id="app"></div>
+    <script>
+      // 开场动画显示一秒多：至少 1.2 秒，之后 0.55 秒淡出；应用没加载完最多等 3.6 秒强制放行
+      (function () {
+        var start = Date.now();
+        var done = false;
+        function reveal() {
+          if (done) return;
+          done = true;
+          var left = Math.max(0, 1200 - (Date.now() - start));
+          setTimeout(function () {
+            document.body.classList.add('fw-intro-ready');
+            setTimeout(function () {
+              var el = document.getElementById('fwIntro');
+              if (el) el.remove();
+            }, 650);
+          }, left);
+        }
+        var originalEnd = window.SplashEnd;
+        window.SplashEnd = function () {
+          if (typeof originalEnd === 'function') originalEnd.apply(this, arguments);
+          reveal();
+        };
+        setTimeout(reveal, 3600);
+      })();
+    </script>
   </body>
 </html>

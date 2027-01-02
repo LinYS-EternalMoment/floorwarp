@@ -103,6 +103,7 @@ import sharedMessages from '../../lib/shared-messages';
 import SeeInsideButton from './tw-see-inside.jsx';
 import {notScratchDesktop} from '../../lib/isScratchDesktop.js';
 import {APP_NAME} from '../../lib/brand.js';
+import ProjectSettingsPage from '../../floorwarp/shell/project-settings.jsx';
 
 const twMessages = defineMessages({
     compileError: {
@@ -199,6 +200,9 @@ MenuItemLink.propTypes = {
 class MenuBar extends React.Component {
     constructor (props) {
         super(props);
+        this.state = {
+            projectSettingsOpen: false
+        };
         bindAll(this, [
             'handleClickSeeInside',
             'handleClickNew',
@@ -208,6 +212,8 @@ class MenuBar extends React.Component {
             'handleClickSaveAsCopy',
             'handleClickPackager',
             'handleClickDesktopSettings',
+            'handleOpenProjectSettings',
+            'handleCloseProjectSettings',
             'handleClickRestorePoints',
             'handleClickSeeCommunity',
             'handleClickShare',
@@ -220,9 +226,11 @@ class MenuBar extends React.Component {
     }
     componentDidMount () {
         document.addEventListener('keydown', this.handleKeyPress);
+        window.addEventListener('fw:open-project-settings', this.handleOpenProjectSettings);
     }
     componentWillUnmount () {
         document.removeEventListener('keydown', this.handleKeyPress);
+        window.removeEventListener('fw:open-project-settings', this.handleOpenProjectSettings);
     }
     handleClickNew () {
         // if the project is dirty, and user owns the project, we will autosave.
@@ -263,9 +271,35 @@ class MenuBar extends React.Component {
         this.props.onClickDesktopSettings();
         this.props.onRequestCloseSettings();
     }
+    handleOpenProjectSettings () {
+        this.props.onRequestCloseSettings && this.props.onRequestCloseSettings();
+        this.setState({projectSettingsOpen: true});
+    }
+    handleCloseProjectSettings () {
+        this.setState({projectSettingsOpen: false});
+    }
     handleClickRestorePoints () {
         this.props.onClickRestorePoints();
         this.props.onRequestCloseFile();
+    }
+    registerFileActions (extended, downloadProject) {
+        if (typeof window === 'undefined') return;
+        const smartSave = extended.smartSave || downloadProject;
+        window.__fwFileActions = {
+            isDesktop: Boolean(extended.available),
+            new: () => this.handleClickNew(),
+            newWindow: this.props.onClickNewWindow ? () => this.handleClickNewWindow() : null,
+            save: () => smartSave(),
+            saveAs: () => (extended.saveAsNew ? extended.saveAsNew() : smartSave()),
+            saveCopy: () => this.handleClickSaveAsCopy(),
+            download: () => this.getSaveToComputerHandler(downloadProject)(),
+            load: () => this.props.onStartSelectingFileUpload(),
+            packager: this.props.onClickPackager ? () => this.handleClickPackager() : null,
+            restorePoints: this.props.onClickRestorePoints ? () => this.handleClickRestorePoints() : null,
+            remix: this.props.canRemix ? () => this.handleClickRemix() : null,
+            saveToLast: extended.saveToLastFile || null,
+            saveToLastOrNew: smartSave
+        };
     }
     handleClickSeeCommunity (waitForUpdate) {
         if (this.props.shouldSaveBeforeTransition()) {
@@ -428,6 +462,17 @@ class MenuBar extends React.Component {
         };
     }
     render () {
+        if (typeof window !== 'undefined') {
+            window.__fwFileActions = Object.assign({}, window.__fwFileActions || {}, {
+                new: () => this.handleClickNew(),
+                newWindow: this.props.onClickNewWindow ? () => this.handleClickNewWindow() : null,
+                load: () => this.props.onStartSelectingFileUpload(),
+                packager: this.props.onClickPackager ? () => this.handleClickPackager() : null,
+                restorePoints: this.props.onClickRestorePoints ? () => this.handleClickRestorePoints() : null,
+                saveCopy: this.props.canCreateCopy ? () => this.handleClickSaveAsCopy() : null,
+                remix: this.props.canRemix ? () => this.handleClickRemix() : null
+            });
+        }
         const saveNowMessage = (
             <FormattedMessage
                 defaultMessage="Save now"
@@ -536,6 +581,7 @@ class MenuBar extends React.Component {
                             canChangeLanguage={this.props.canChangeLanguage}
                             canChangeTheme={this.props.canChangeTheme}
                             isRtl={this.props.isRtl}
+                            onOpenProjectSettings={this.handleOpenProjectSettings}
                             onClickDesktopSettings={
                                 this.props.onClickDesktopSettings &&
                                 this.handleClickDesktopSettings
@@ -548,7 +594,10 @@ class MenuBar extends React.Component {
                             onRequestOpen={this.props.onClickSettings}
                             settingsMenuOpen={this.props.settingsMenuOpen}
                         />)}
+                        {/* 「文件」菜单按钮已移除，功能统一收进「文件项目管理」页；
+                            这里保留原菜单但隐藏，作为保存 / 打包 / 还原点等动作的注册来源 */}
                         {(this.props.canManageFiles) && (
+                            <div style={{display: 'none'}} aria-hidden="true">
                             <MenuLabel
                                 open={this.props.fileMenuOpen}
                                 onOpen={this.props.onClickFile}
@@ -624,7 +673,9 @@ class MenuBar extends React.Component {
                                         <SB3Downloader
                                             showSaveFilePicker={this.props.showSaveFilePicker}
                                         >
-                                            {(_className, downloadProject, extended) => (
+                                            {(_className, downloadProject, extended) => {
+                                                this.registerFileActions(extended, downloadProject);
+                                                return (
                                                 <React.Fragment>
                                                     {extended.available && (
                                                         <React.Fragment>
@@ -669,7 +720,8 @@ class MenuBar extends React.Component {
                                                         </MenuItem>
                                                     )}
                                                 </React.Fragment>
-                                            )}
+                                                );
+                                            }}
                                         </SB3Downloader>
                                     </MenuSection>
                                     {this.props.onClickPackager && (
@@ -696,6 +748,7 @@ class MenuBar extends React.Component {
                                     </MenuSection>
                                 </MenuBarMenu>
                             </MenuLabel>
+                            </div>
                         )}
                         <MenuLabel
                             open={this.props.editMenuOpen}
@@ -1023,6 +1076,12 @@ class MenuBar extends React.Component {
             <React.Fragment>
                 {menuBar}
                 <TWNews />
+                {this.state.projectSettingsOpen ? (
+                    <ProjectSettingsPage
+                        vm={this.props.vm}
+                        onClose={this.handleCloseProjectSettings}
+                    />
+                ) : null}
             </React.Fragment>
         );
     }
@@ -1031,6 +1090,7 @@ class MenuBar extends React.Component {
 MenuBar.propTypes = {
     enableSeeInside: PropTypes.bool,
     onClickSeeInside: PropTypes.func,
+    vm: PropTypes.object,
     aboutMenuOpen: PropTypes.bool,
     accountMenuOpen: PropTypes.bool,
     authorId: PropTypes.oneOfType([PropTypes.string, PropTypes.bool]),

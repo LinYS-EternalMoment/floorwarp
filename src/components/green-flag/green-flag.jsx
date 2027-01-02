@@ -29,6 +29,7 @@ const GreenFlagComponent = function (props) {
             // tw: also fire click when opening context menu (right click on all systems and alt+click on chromebooks)
             onContextMenu={onClick}
             {...componentProps}
+            data-fw-green-flag="1"
         />
     );
 };

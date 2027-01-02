@@ -12,6 +12,7 @@ import {
     startRecording,
     stopRecording
 } from './recorder.js';
+import RestorePanelSection from './restore-panel.jsx';
 import {
     SETTING_LABELS,
     getSettings,
@@ -25,6 +26,7 @@ const TABS = [
     {id: 'run', label: '运行'},
     {id: 'monitor', label: '监视'},
     {id: 'editor', label: '编辑器'},
+    {id: 'restore', label: '还原点'},
     {id: 'lab', label: '实验性'}
 ];
 
@@ -44,6 +46,8 @@ const readState = vm => {
         shadowQuality: api.getShadowQuality(vm),
         pixelRatio: api.getPixelRatio(vm),
         timeScale: api.getTimeScale(vm),
+        ...api.getPostSettings(vm),
+        ...api.getDebugSettings(vm),
         stageWidth: runtime.stageWidth || 480,
         stageHeight: runtime.stageHeight || 360
     };
@@ -154,6 +158,13 @@ const PerformancePanel = props => {
         if (patch.shadowQuality != null) api.setShadowQuality(vm, patch.shadowQuality);
         if (patch.pixelRatio != null) api.setPixelRatio(vm, patch.pixelRatio);
         if (patch.timeScale != null) api.setTimeScale(vm, patch.timeScale);
+        if (patch.postBloom != null || patch.postBloomStrength != null ||
+            patch.postSSAO != null || patch.postFXAA != null) {
+            api.setPostSettings(vm, patch);
+        }
+        if (patch.slowMotionMs != null || patch.stepHighlight != null) {
+            api.setDebugSettings(vm, patch);
+        }
     };
 
     const applyFps = value => {
@@ -353,6 +364,110 @@ const PerformancePanel = props => {
                                     }}
                                 />
                             </div>
+                            <div className={styles.fwPerfRow}>
+                                <span className={styles.fwPerfText}>
+                                    <span className={styles.fwPerfLabel}>后处理 · 泛光 (Bloom)</span>
+                                    <span className={styles.fwPerfHint}>亮部发光；强度可调，对帧率有一定开销</span>
+                                </span>
+                                <input
+                                    checked={Boolean(state.postBloom)}
+                                    className={styles.fwPerfCheck}
+                                    type="checkbox"
+                                    onChange={event => update({postBloom: event.target.checked})}
+                                />
+                            </div>
+                            {state.postBloom ? (
+                                <div className={styles.fwPerfRow}>
+                                    <span className={styles.fwPerfText}>
+                                        <span className={styles.fwPerfLabel}>泛光强度</span>
+                                        <span className={styles.fwPerfHint}>0–3，默认 0.6</span>
+                                    </span>
+                                    <input
+                                        className={styles.fwPerfNumber}
+                                        max={3}
+                                        min={0}
+                                        step={0.1}
+                                        type="number"
+                                        value={state.postBloomStrength}
+                                        onChange={event => {
+                                            const value = Number(event.target.value);
+                                            if (Number.isFinite(value)) {
+                                                update({postBloomStrength: Math.max(0, Math.min(3, value))});
+                                            }
+                                        }}
+                                    />
+                                </div>
+                            ) : null}
+                            <div className={styles.fwPerfRow}>
+                                <span className={styles.fwPerfText}>
+                                    <span className={styles.fwPerfLabel}>后处理 · 环境光遮蔽 (SSAO)</span>
+                                    <span className={styles.fwPerfHint}>接缝与角落加深阴影，开销较大</span>
+                                </span>
+                                <input
+                                    checked={Boolean(state.postSSAO)}
+                                    className={styles.fwPerfCheck}
+                                    type="checkbox"
+                                    onChange={event => update({postSSAO: event.target.checked})}
+                                />
+                            </div>
+                            <div className={styles.fwPerfRow}>
+                                <span className={styles.fwPerfText}>
+                                    <span className={styles.fwPerfLabel}>后处理 · 抗锯齿 (FXAA)</span>
+                                    <span className={styles.fwPerfHint}>平滑边缘锯齿，开销很小</span>
+                                </span>
+                                <input
+                                    checked={Boolean(state.postFXAA)}
+                                    className={styles.fwPerfCheck}
+                                    type="checkbox"
+                                    onChange={event => update({postFXAA: event.target.checked})}
+                                />
+                            </div>
+                            <div className={styles.fwPerfRow}>
+                                <span className={styles.fwPerfText}>
+                                    <span className={styles.fwPerfLabel}>调试 · 慢速执行</span>
+                                    <span className={styles.fwPerfHint}>把脚本按间隔放慢播放，便于观察流程</span>
+                                </span>
+                                <input
+                                    checked={Boolean(state.slowMotionMs)}
+                                    className={styles.fwPerfCheck}
+                                    type="checkbox"
+                                    onChange={event => update({slowMotionMs: event.target.checked ? 120 : 0})}
+                                />
+                            </div>
+                            {state.slowMotionMs ? (
+                                <div className={styles.fwPerfRow}>
+                                    <span className={styles.fwPerfText}>
+                                        <span className={styles.fwPerfLabel}>慢放间隔 (毫秒)</span>
+                                        <span className={styles.fwPerfHint}>每个 VM tick 的最小间隔，0–2000</span>
+                                    </span>
+                                    <input
+                                        className={styles.fwPerfNumber}
+                                        max={2000}
+                                        min={0}
+                                        step={10}
+                                        type="number"
+                                        value={state.slowMotionMs}
+                                        onChange={event => {
+                                            const value = Number(event.target.value);
+                                            if (Number.isFinite(value)) {
+                                                update({slowMotionMs: Math.max(0, Math.min(2000, Math.round(value)))});
+                                            }
+                                        }}
+                                    />
+                                </div>
+                            ) : null}
+                            <div className={styles.fwPerfRow}>
+                                <span className={styles.fwPerfText}>
+                                    <span className={styles.fwPerfLabel}>调试 · 积木逐块高亮</span>
+                                    <span className={styles.fwPerfHint}>点亮当前正在执行的积木（配合慢放观察）</span>
+                                </span>
+                                <input
+                                    checked={Boolean(state.stepHighlight)}
+                                    className={styles.fwPerfCheck}
+                                    type="checkbox"
+                                    onChange={event => update({stepHighlight: event.target.checked})}
+                                />
+                            </div>
                         </div>
                         <div className={styles.fwPerfFooter}>
                             <button className={styles.toolBtnPrimary} type="button" onClick={applyFastMode}>
@@ -438,6 +553,12 @@ const PerformancePanel = props => {
                                 value={conf.autoSwitchVersion}
                                 onChange={() => toggleSetting('autoSwitchVersion')}
                             />
+                            <Toggle
+                                hint="浅色 / 深色随操作系统的外观设置自动切换；顶栏 ☀/🌙 按钮点击后会改回手动"
+                                label={SETTING_LABELS.followSystemTheme}
+                                value={conf.followSystemTheme}
+                                onChange={() => toggleSetting('followSystemTheme')}
+                            />
                         </div>
                         <div className={styles.fwPerfSection}>
                             <div className={styles.fwPerfSectionTitle}>舞台尺寸</div>
@@ -457,6 +578,9 @@ const PerformancePanel = props => {
                             </button>
                         </div>
                     </React.Fragment>
+                ) : null}
+                {tab === 'restore' ? (
+                    <RestorePanelSection vm={vm} />
                 ) : null}
                 {tab === 'lab' ? (
                     <React.Fragment>

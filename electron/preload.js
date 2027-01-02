@@ -48,6 +48,42 @@ contextBridge.exposeInMainWorld('floorwarpDesktop', {
             };
         }
     },
+    files: {
+        // 项目树文件系统桥：所有操作由主进程约束在项目根目录内
+        op: (action, payload) => ipcRenderer.invoke('fw:fs:op', Object.assign({}, payload || {}, {action})),
+        info: () => ipcRenderer.invoke('fw:fs:op', {action: 'info'}),
+        setRoot: root => ipcRenderer.invoke('fw:fs:op', {action: 'setRoot', root}),
+        chooseRoot: () => ipcRenderer.invoke('fw:fs:op', {action: 'chooseRoot'}),
+        resetRoot: () => ipcRenderer.invoke('fw:fs:op', {action: 'resetRoot'}),
+        readDir: path => ipcRenderer.invoke('fw:fs:op', {action: 'readDir', path}),
+        readFile: path => ipcRenderer.invoke('fw:fs:op', {action: 'readFile', path}),
+        readBase64: path => ipcRenderer.invoke('fw:fs:op', {action: 'readBase64', path}),
+        writeFile: (path, content, encoding) => ipcRenderer.invoke('fw:fs:op', {action: 'writeFile', path, content, encoding}),
+        appendFile: (path, content) => ipcRenderer.invoke('fw:fs:op', {action: 'appendFile', path, content}),
+        exists: path => ipcRenderer.invoke('fw:fs:op', {action: 'exists', path}),
+        stat: path => ipcRenderer.invoke('fw:fs:op', {action: 'stat', path}),
+        mkdir: path => ipcRenderer.invoke('fw:fs:op', {action: 'mkdir', path}),
+        remove: path => ipcRenderer.invoke('fw:fs:op', {action: 'remove', path}),
+        copy: (from, to, overwrite) => ipcRenderer.invoke('fw:fs:op', {action: 'copy', from, to, overwrite}),
+        move: (from, to, overwrite) => ipcRenderer.invoke('fw:fs:op', {action: 'move', from, to, overwrite}),
+        importFile: (from, to) => ipcRenderer.invoke('fw:fs:op', {action: 'importFile', from, to}),
+        pickFile: () => ipcRenderer.invoke('fw:fs:op', {action: 'pickFile'}),
+        pickDirectory: () => ipcRenderer.invoke('fw:fs:op', {action: 'pickDirectory'}),
+        tree: (path, maxDepth) => ipcRenderer.invoke('fw:fs:op', {action: 'tree', path, maxDepth}),
+        files: (path, limit) => ipcRenderer.invoke('fw:fs:op', {action: 'files', path, limit}),
+        search: (path, query, content) => ipcRenderer.invoke('fw:fs:op', {action: 'search', path, query, content}),
+        openPath: path => ipcRenderer.invoke('fw:fs:op', {action: 'openPath', path}),
+        revealPath: path => ipcRenderer.invoke('fw:fs:op', {action: 'revealPath', path})
+    },
+    system: {
+        info: () => ipcRenderer.invoke('fw:sys:info'),
+        env: key => ipcRenderer.invoke('fw:sys:env', {key}),
+        clipboardRead: () => ipcRenderer.invoke('fw:sys:clipboard', {action: 'read'}),
+        clipboardWrite: text => ipcRenderer.invoke('fw:sys:clipboard', {action: 'write', text}),
+        notify: (title, body) => ipcRenderer.invoke('fw:sys:notify', {title, body}),
+        openExternal: url => ipcRenderer.invoke('fw:sys:openExternal', {url}),
+        exec: (command, options) => ipcRenderer.invoke('fw:sys:exec', Object.assign({}, options || {}, {command}))
+    },
     projects: {
         // 双击 .sb3（或把项目文件拖到 EXE 上）时，主进程会推来 {url, name}
         onOpen: callback => {
@@ -56,13 +92,29 @@ contextBridge.exposeInMainWorld('floorwarpDesktop', {
             return () => ipcRenderer.removeListener('fw:project:open', handler);
         },
         assocState: () => ipcRenderer.invoke('fw:project:assocState'),
-        registerAssoc: () => ipcRenderer.invoke('fw:project:registerAssoc')
+        registerAssoc: () => ipcRenderer.invoke('fw:project:registerAssoc'),
+        state: () => ipcRenderer.invoke('fw:pm:state'),
+        chooseDir: () => ipcRenderer.invoke('fw:pm:chooseDir'),
+        list: () => ipcRenderer.invoke('fw:pm:list'),
+        save: payload => ipcRenderer.invoke('fw:pm:save', payload),
+        saveAs: payload => ipcRenderer.invoke('fw:pm:saveAs', payload),
+        importProjects: () => ipcRenderer.invoke('fw:pm:import'),
+        setMeta: payload => ipcRenderer.invoke('fw:pm:meta', payload),
+        remove: payload => ipcRenderer.invoke('fw:pm:delete', payload),
+        open: payload => ipcRenderer.invoke('fw:pm:open', payload),
+        reveal: payload => ipcRenderer.invoke('fw:pm:reveal', payload),
+        openDir: () => ipcRenderer.invoke('fw:pm:openDir'),
+        read: payload => ipcRenderer.invoke('fw:pm:read', payload)
+    },
+    water: {
+        decompile: options => ipcRenderer.invoke('fw:water:decompile', options || {})
     },
     updater: {
         state: () => ipcRenderer.invoke('fw:update:state'),
         set: enabled => ipcRenderer.invoke('fw:update:set', enabled),
         check: () => ipcRenderer.invoke('fw:update:check', 'silent'),
         checkInteractive: () => ipcRenderer.invoke('fw:update:check', 'interactive'),
+        releases: () => ipcRenderer.invoke('fw:update:releases'),
         apply: () => ipcRenderer.invoke('fw:update:apply'),
         ask: () => ipcRenderer.invoke('fw:update:ask')
     }

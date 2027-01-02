@@ -44,6 +44,7 @@ import AddonHooks from '../addons/hooks.js';
 import LoadScratchBlocksHOC from '../lib/tw-load-scratch-blocks-hoc.jsx';
 import {findTopBlock} from '../lib/backpack/code-payload.js';
 import {gentlyRequestPersistentStorage} from '../lib/tw-persistent-storage.js';
+import {attachBlockAssistant} from '../floorwarp/block-assistant.jsx';
 
 // TW: Strings we add to scratch-blocks are localized here
 const messages = defineMessages({
@@ -162,6 +163,7 @@ class Blocks extends React.Component {
         );
         this.workspace = this.ScratchBlocks.inject(this.blocks, workspaceConfig);
         AddonHooks.blocklyWorkspace = this.workspace;
+        this.detachBlockAssistant = attachBlockAssistant(this.workspace, this.props.vm);
 
         // Register buttons under new callback keys for creating variables,
         // lists, and procedures from extensions.
@@ -290,6 +292,14 @@ class Blocks extends React.Component {
     componentWillUnmount () {
         this.detachVM();
         this.unmounted = true;
+        if (this.detachBlockAssistant) {
+            try {
+                this.detachBlockAssistant();
+            } catch (e) {
+                // 清理积木按钮失败不影响编辑器关闭
+            }
+            this.detachBlockAssistant = null;
+        }
         this.workspace.dispose();
         clearTimeout(this.toolboxUpdateTimeout);
 

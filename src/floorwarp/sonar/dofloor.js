@@ -863,3 +863,35 @@ export const targetToGfl = target => {
 };
 
 export const SPEC_COUNT = SPECS.length;
+
+/**
+ * 读取工作区里单独一块积木，生成 dofloor 与 GFL 文本（含它的子栈）。
+ * 与 VM 的 blockId 对应；找不到时返回 null。
+ */
+export const inspectBlock = (vm, blockId) => {
+    if (!vm || !blockId) return null;
+    const id = String(blockId);
+    const targets = (vm.runtime && vm.runtime.targets) || [];
+    for (const target of targets) {
+        if (!target || !target.blocks) continue;
+        const block = target.blocks.getBlock ? target.blocks.getBlock(id) : null;
+        if (!block) continue;
+        const node = nodeFromBlock(target.blocks, id);
+        if (!node) continue;
+        const lines = [];
+        renderChain([node], '', lines);
+        const gflLines = [];
+        renderChainGfl([node], '', gflLines);
+        return {
+            blockId: id,
+            opcode: block.opcode,
+            targetId: target.id,
+            targetName: target.isStage ? '舞台' : (target.sprite ? target.sprite.name : '角色'),
+            isStage: Boolean(target.isStage),
+            text: lines.join('\n'),
+            gfl: gflLines.join('\n'),
+            node
+        };
+    }
+    return null;
+};

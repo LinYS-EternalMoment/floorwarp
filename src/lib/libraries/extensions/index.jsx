@@ -51,6 +51,7 @@ import gdxforConnectionSmallIconURL from './gdxfor/gdxfor-small.svg';
 
 import twIcon from './tw/tw.svg';
 import floorwarp3dIcon from './floorwarp3d/floorwarp3d.svg';
+import floorwarp2dIcon from './floorwarp2d/floorwarp2d.svg';
 import vectorIcon from './vector/vector.svg';
 import jsonIcon from './json/json.svg';
 import stringIcon from './string/string.svg';
@@ -395,6 +396,14 @@ export default [
         featured: true
     },
     {
+        name: 'FloorWarp 2D 节点',
+        extensionId: 'floorwarp2d',
+        iconURL: floorwarp2dIcon,
+        description: '2D 节点信号、运行时属性读写、计时器与节点创建删除。',
+        tags: ['tw'],
+        featured: true
+    },
+    {
         name: '矢量绘图',
         extensionId: 'vector',
         iconURL: vectorIcon,
@@ -476,7 +485,6 @@ export const galleryLoading = {
             }}
         />
     ),
-    href: 'https://extensions.turbowarp.org/',
     extensionId: 'gallery',
     iconURL: galleryIcon,
     description: (
@@ -501,12 +509,11 @@ export const galleryMore = {
             }}
         />
     ),
-    href: 'https://extensions.turbowarp.org/',
     extensionId: 'gallery',
     iconURL: galleryIcon,
     description: (
         <FormattedMessage
-            defaultMessage="Learn more about extensions at extensions.turbowarp.org."
+            defaultMessage="TurboWarp extensions are built into the unified FloorWarp library — search and add them directly without leaving the editor."
             description="Appears after the extension list from the gallery was loaded successfully"
             id="tw.extensionGallery.more"
         />
@@ -526,12 +533,11 @@ export const galleryError = {
             }}
         />
     ),
-    href: 'https://extensions.turbowarp.org/',
     extensionId: 'gallery',
     iconURL: galleryIcon,
     description: (
         <FormattedMessage
-            defaultMessage="Error loading extension gallery. Visit extensions.turbowarp.org to find more extensions."
+            defaultMessage="TurboWarp gallery could not be reached right now. Local 3D and offline extensions are still available."
             description="Appears when an error occurred loading extension list from the custom extension gallery"
             id="tw.extensionGallery.error"
         />

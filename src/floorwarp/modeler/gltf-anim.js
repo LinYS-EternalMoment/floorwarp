@@ -196,16 +196,34 @@ export const extractGLTFAnimations = gltf => {
         });
     }
     const clips = [];
+    const skeletalClips = [];
     const skipped = [];
+    const hasBoneChannels = (animationTracks, node) => {
+        const group = animationTracks.get(node);
+        return Boolean(group && Object.keys(group).length);
+    };
     animations.forEach((animation, index) => {
         const name = String((animation && animation.name) || '').trim() || `glTF 动画 ${index + 1}`;
         const groups = groupTracksByNode(animation && animation.tracks);
         const picked = pickPrimaryNode(groups, boneNames);
         if (!picked) {
-            skipped.push({
-                name,
-                reason: boneNames.size ? '只有骨骼通道（蒙皮动画暂不支持）' : '没有位移/旋转/缩放轨道'
-            });
+            // 只有骨骼轨道 → 蒙皮动画：保留为骨骼片段（运行时由 AnimationMixer 驱动）
+            const boneChannel = [...boneNames].find(node => hasBoneChannels(groups, node));
+            const parsed = Number(animation && animation.duration);
+            if (boneChannel !== undefined) {
+                skeletalClips.push({
+                    name: name.slice(0, 40),
+                    duration: roundTo(
+                        Math.min(600, Math.max(0.1, Number.isFinite(parsed) ? parsed : 0.1)),
+                        3
+                    ),
+                    loop: true,
+                    skeletal: true,
+                    tracks: {}
+                });
+            } else {
+                skipped.push({name, reason: '没有位移/旋转/缩放轨道'});
+            }
             return;
         }
         const built = buildClipFromChannels(picked.channels, name, animation.duration);
@@ -215,7 +233,7 @@ export const extractGLTFAnimations = gltf => {
         }
         clips.push(built);
     });
-    return {clips, skipped};
+    return {clips, skeletalClips, skipped};
 };
 
 /**

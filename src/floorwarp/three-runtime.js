@@ -20,7 +20,31 @@ import {
     stepTweens
 } from './engine';
 
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js';
+import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
+import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {SSAOPass} from 'three/examples/jsm/postprocessing/SSAOPass.js';
+import {FXAAPass} from 'three/examples/jsm/postprocessing/FXAAPass.js';
+
 const degToRad = deg => (deg * Math.PI) / 180;
+
+/* ---- 骨骼蒙皮：动画 JSON → THREE.AnimationClip ---- */
+const buildClipsFromJson = jsons => (Array.isArray(jsons) ? jsons : [])
+    .map(json => {
+        try {
+            if (!json || !Array.isArray(json.tracks)) return null;
+            return new THREE.AnimationClip(
+                String(json.name || 'glTF 动画'),
+                Number(json.duration) || 0.1,
+                json.tracks.map(track => THREE.KeyframeTrack.parse(track)).filter(Boolean)
+            );
+        } catch (e) {
+            return null;
+        }
+    })
+    .filter(Boolean);
 
 /* ---- 贴图：按 URL 共享缓存，材质只持有引用 ---- */
 const textureCache = new Map();
@@ -374,6 +398,83 @@ export default class ThreeStageRuntime {
         this.raf = requestAnimationFrame(this.loop);
     }
 
+    /**
+     * 懒加载 model.skeletonData 里的骨架 GLB，把 SkinnedMesh 场景加进模型组，
+     * 并隐藏静态绑定姿态部件（避免 z-fighting）。异步完成后检查 entry 仍有效。
+     */
+    loadSkeleton (target, model, group) {
+        const targetId = target.id;
+        const rev = model.__fwRev || 0;
+        if (!this.skeletonLoads) this.skeletonLoads = new Map();
+        const pending = this.skeletonLoads.get(targetId);
+        if (pending) {
+            pending.rev = rev;
+            return;
+        }
+        let binary;
+        try {
+            const raw = atob(model.skeletonData.glb);
+            binary = new Uint8Array(raw.length);
+            for (let i = 0; i < raw.length; i++) binary[i] = raw.charCodeAt(i);
+        } catch (e) {
+            return;
+        }
+        const load = new Promise(resolve => {
+            const loader = new GLTFLoader();
+            loader.parse(binary.buffer.slice(binary.byteOffset, binary.byteOffset + binary.byteLength), '',
+                gltf => resolve(gltf), () => resolve(null));
+        });
+        const pendingEntry = {rev};
+        this.skeletonLoads.set(targetId, pendingEntry);
+        load.then(gltf => {
+            if (this.skeletonLoads.get(targetId) === pendingEntry) {
+                this.skeletonLoads.delete(targetId);
+            }
+            const entry = this.entries.get(targetId);
+            if (!gltf || !gltf.scene || !entry || entry.modelRef !== model) return;
+            const sd = model.skeletonData;
+            const scale = Number(sd.scale) || 1;
+            gltf.scene.scale.setScalar(scale);
+            gltf.scene.position.set(
+                -(Number(sd.center && sd.center[0]) || 0) * scale,
+                -(Number(sd.center && sd.center[1]) || 0) * scale,
+                -(Number(sd.center && sd.center[2]) || 0) * scale
+            );
+            gltf.scene.traverse(child => {
+                if (child && child.isMesh) {
+                    child.castShadow = true;
+                    child.frustumCulled = false; // 蒙皮顶点动态变形，包围球不可靠
+                }
+            });
+            entry.group.add(gltf.scene);
+            entry.skeleton = {
+                scene: gltf.scene,
+                mixer: new THREE.AnimationMixer(gltf.scene),
+                clips: buildClipsFromJson(sd.animations)
+            };
+            // 隐藏静态绑定姿态部件（只隐藏本模型组里的静态网格）
+            entry.group.children.forEach(child => {
+                if (child !== gltf.scene && child.userData && child.userData.fwObject) {
+                    child.visible = false;
+                }
+            });
+        }).catch(() => {});
+    }
+
+    /** 骨骼片段播放：把引擎时间轴的时间同步给 AnimationMixer */
+    stepSkeleton (target, entry) {
+        const skeleton = entry && entry.skeleton;
+        if (!skeleton || !skeleton.mixer) return;
+        const anim = target.fwAnim;
+        const clip = anim && anim.clip;
+        if (!anim || !clip || !clip.skeletal) return;
+        try {
+            skeleton.mixer.setTime(Math.max(0, anim.time), 0);
+        } catch (e) {
+            // 时间轴与剪辑不一致时静默跳过
+        }
+    }
+
     syncEntry (target) {
         const state = getState(target);
         const model = getCurrentModel(target);
@@ -411,6 +512,9 @@ export default class ThreeStageRuntime {
                 mesh.receiveShadow = true;
                 group.add(mesh);
             }
+            if (model.skeletonData && model.skeletonData.glb) {
+                this.loadSkeleton(target, model, group);
+            }
             this.scene.add(group);
             entry = {
                 group,
@@ -431,6 +535,7 @@ export default class ThreeStageRuntime {
             });
         }
         const pose = readPose(target);
+        this.stepSkeleton(target, entry);
         entry.group.visible = pose.visible && state.visible3d !== false;
         entry.group.position.set(pose.x, pose.y, pose.z);
         entry.group.rotation.set(degToRad(pose.rx), degToRad(pose.ry), degToRad(pose.rz), 'XYZ');
@@ -614,8 +719,49 @@ export default class ThreeStageRuntime {
         }
     }
 
+    /** 按世界设置重建后处理链（签名变化才重建，避免每帧开销） */
+    applyPostSettings (world) {
+        const sig = `${world.postBloom ? 1 : 0}|${Math.round((world.postBloomStrength || 0) * 100)}` +
+            `|${world.postSSAO ? 1 : 0}|${world.postFXAA ? 1 : 0}`;
+        if (sig === this._postSig) return;
+        this._postSig = sig;
+        if (this.composer) {
+            this.composer.passes.forEach(pass => {
+                if (pass.dispose) pass.dispose();
+            });
+            this.composer.dispose();
+            this.composer = null;
+        }
+        if (!world.postBloom && !world.postSSAO && !world.postFXAA) return;
+        const size = new THREE.Vector2();
+        this.renderer.getSize(size);
+        const composer = new EffectComposer(this.renderer);
+        composer.addPass(new RenderPass(this.scene, this.camera));
+        if (world.postSSAO) {
+            const ssao = new SSAOPass(this.scene, this.camera, size.x, size.y);
+            ssao.kernelRadius = 0.6;
+            ssao.minDistance = 0.002;
+            ssao.maxDistance = 0.12;
+            composer.addPass(ssao);
+        }
+        if (world.postBloom) {
+            composer.addPass(new UnrealBloomPass(
+                size.clone(),
+                Math.max(0, world.postBloomStrength || 0.6),
+                0.4, // radius
+                0.85 // threshold
+            ));
+        }
+        if (world.postFXAA) {
+            composer.addPass(new FXAAPass());
+        }
+        composer.addPass(new OutputPass());
+        this.composer = composer;
+    }
+
     applyWorld () {
         const world = getEffectiveWorld(this.vm);
+        this.applyPostSettings(world);
         const camera = this.camera;
         camera.fov = world.cameraFov;
         camera.updateProjectionMatrix();
@@ -766,6 +912,10 @@ export default class ThreeStageRuntime {
             if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight) {
                 this.renderer.setPixelRatio(dpr);
                 this.renderer.setSize(width, height, false);
+                if (this.composer) {
+                    this.composer.setSize(width, height);
+                    this._postSig = null; // 下一帧按新尺寸重建后处理链（FXAA/SSAO 依赖像素尺寸）
+                }
             }
             this.camera.aspect = width / height;
             this.camera.updateProjectionMatrix();
@@ -791,7 +941,11 @@ export default class ThreeStageRuntime {
         }
         this._hadScene = true;
         const renderStart = performance.now();
-        this.renderer.render(this.scene, this.camera);
+        if (this.composer) {
+            this.composer.render();
+        } else {
+            this.renderer.render(this.scene, this.camera);
+        }
         metrics.renderMs = performance.now() - renderStart;
         const info = this.renderer.info;
         metrics.drawCalls = info.render.calls;

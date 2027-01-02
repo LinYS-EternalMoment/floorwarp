@@ -157,3 +157,44 @@ test('monitor stats summarize render, physics and scene counters', () => {
     assert.equal(stats.threads, 1);
     assert.equal(stats.running, true);
 });
+
+test('post-processing settings persist into the world and clamp out-of-range values', () => {
+    const vm = makeVm([]);
+    api.setPostSettings(vm, {postBloom: true, postBloomStrength: 1.2, postFXAA: true});
+    let settings = api.getPostSettings(vm);
+    assert.equal(settings.postBloom, true);
+    assert.ok(Math.abs(settings.postBloomStrength - 1.2) < 1e-9);
+    assert.equal(settings.postFXAA, true);
+    assert.equal(settings.postSSAO, false);
+
+    // 越界夹紧到 0–3
+    api.setPostSettings(vm, {postBloomStrength: 99});
+    assert.equal(api.getPostSettings(vm).postBloomStrength, 3);
+
+    // 新项目的默认值全部关闭
+    const fresh = makeVm([]);
+    assert.deepEqual(api.getPostSettings(fresh), {
+        postBloom: false,
+        postBloomStrength: 0.6,
+        postSSAO: false,
+        postFXAA: false
+    });
+});
+
+test('debug settings clamp and mirror onto the runtime for the sequencer', () => {
+    const vm = makeVm([]);
+    api.setDebugSettings(vm, {slowMotionMs: 120, stepHighlight: true});
+    assert.deepEqual(api.getDebugSettings(vm), {slowMotionMs: 120, stepHighlight: true});
+    assert.equal(vm.runtime._fwSlowMotionMs, 120);
+    assert.equal(vm.runtime._fwStepHighlight, true);
+
+    // 越界夹紧 0–2000
+    api.setDebugSettings(vm, {slowMotionMs: 5000});
+    assert.equal(api.getDebugSettings(vm).slowMotionMs, 2000);
+    api.setDebugSettings(vm, {slowMotionMs: -3});
+    assert.equal(api.getDebugSettings(vm).slowMotionMs, 0);
+
+    // 默认值
+    const fresh = makeVm([]);
+    assert.deepEqual(api.getDebugSettings(fresh), {slowMotionMs: 0, stepHighlight: false});
+});

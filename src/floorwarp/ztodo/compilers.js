@@ -1,12 +1,15 @@
 /**
  * Ztodo：把 FloorWarp（Scratch）积木编译成其他文本编程语言。
  * 不是机器码，而是看得懂、改得动的源码：
- *   - GDScript（Godot 4）
- *   - pygame（Python 3）
- *   - Unreal（C++ 骨架）
+ *   - GDScript（Godot 4）/ pygame（Python 3）/ Unreal（C++ 骨架）
+ *   - JavaScript（HTML5 Canvas 单页）/ Lua（LÖVE 2D）
+ *   - dofloor（FloorWarp 中文积木文本）/ GFL（FloorWarp 英文积木文本）
  * 积木先经 Sonar 的 dofloor 文本（dofloor.js）还原成脚本树，再按语言生成。
  */
-import {SPECS, parseDofloor, targetToDofloor} from '../sonar/dofloor.js';
+import {SPECS, parseDofloor, targetToDofloor, targetToGfl} from '../sonar/dofloor.js';
+import {generateJavascript} from './compilers-js.js';
+import {generateLua} from './compilers-lua.js';
+import {generateDofloor, generateGfl} from './compilers-text.js';
 
 const SPEC_BY_OP = {};
 SPECS.forEach(s => {
@@ -14,6 +17,20 @@ SPECS.forEach(s => {
 });
 
 export const ZTODO_LANGUAGES = [
+    {
+        id: 'dofloor',
+        name: 'dofloor',
+        sub: 'FloorWarp 中文文本',
+        file: 'floorwarp_project.dofloor',
+        hint: 'FloorWarp 专属的中文积木文本，和积木写法一一对应，可直接交给 Sonar 读改后再写回积木'
+    },
+    {
+        id: 'gfl',
+        name: 'GFL',
+        sub: 'godotfloorlarfe',
+        file: 'floorwarp_project.gfl',
+        hint: 'FloorWarp 专属的英文积木文本（Godot FloorWarp Language），写法与 dofloor 一一对应'
+    },
     {
         id: 'gdscript',
         name: 'GDScript',
@@ -34,6 +51,20 @@ export const ZTODO_LANGUAGES = [
         sub: 'C++ 骨架',
         file: 'FloorWarpGenerated.h',
         hint: '放进 UE5 工程 Source 目录当骨架，按注释补资产与计时器'
+    },
+    {
+        id: 'javascript',
+        name: 'JavaScript',
+        sub: 'HTML5 Canvas',
+        file: 'floorwarp_project.html',
+        hint: '保存后双击用浏览器打开即可运行，不需要安装任何环境'
+    },
+    {
+        id: 'lua',
+        name: 'Lua',
+        sub: 'LÖVE 2D',
+        file: 'main.lua',
+        hint: '安装 LÖVE 后把所在文件夹拖到 love.exe 上运行'
     }
 ];
 
@@ -57,14 +88,16 @@ const collectTargets = vm => {
     (vm.runtime.targets || []).filter(t => t.isOriginal).forEach(t => {
         const name = t.isStage ? '舞台' : (t.sprite ? t.sprite.name : '角色');
         let code = '';
+        let gfl = '';
         let tree = [];
         try {
             code = targetToDofloor(t);
+            gfl = targetToGfl(t);
             if (code.trim()) tree = parseDofloor(code);
         } catch (e) {
             tree = [];
         }
-        list.push({id: t.id, name, isStage: t.isStage, code, tree});
+        list.push({id: t.id, name, isStage: t.isStage, code, gfl, tree});
     });
     return list;
 };
@@ -1412,5 +1445,9 @@ export const generateZtodo = (langId, project) => {
     if (langId === 'gdscript') return generateGdscript(project);
     if (langId === 'pygame') return generatePygame(project);
     if (langId === 'unreal') return generateUnreal(project);
+    if (langId === 'javascript') return generateJavascript(project);
+    if (langId === 'lua') return generateLua(project);
+    if (langId === 'dofloor') return generateDofloor(project);
+    if (langId === 'gfl') return generateGfl(project);
     return '';
 };

@@ -102,11 +102,17 @@ const ProjectFetcherHOC = function (WrappedComponent) {
             this.props.vm.quit();
 
             let assetPromise;
+            // 单文件导出的作品（见 src/floorwarp/export-standalone.js）：项目数据由导出器内嵌，
+            // 优先于远端项目仓库 / project_url 使用。
+            const standaloneProject = typeof window !== 'undefined' ?
+                window.FW_STANDALONE_PROJECT : null;
             // In case running in node...
             let projectUrl = typeof URLSearchParams === 'undefined' ?
                 null :
                 new URLSearchParams(location.search).get('project_url');
-            if (projectUrl) {
+            if (standaloneProject) {
+                assetPromise = Promise.resolve({data: standaloneProject});
+            } else if (projectUrl) {
                 if (
                     !projectUrl.startsWith('http:') &&
                     !projectUrl.startsWith('https:') &&

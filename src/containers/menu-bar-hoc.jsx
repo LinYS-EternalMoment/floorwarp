@@ -33,14 +33,23 @@ const MenuBarHOC = function (WrappedComponent) {
                 <SB3Downloader
                     showSaveFilePicker={this.props.showSaveFilePicker}
                 >
-                    {(_className, _downloadProject, extended) => (
-                        <WrappedComponent
-                            confirmReadyToReplaceProject={this.confirmReadyToReplaceProject}
-                            shouldSaveBeforeTransition={this.shouldSaveBeforeTransition}
-                            handleSaveProject={extended.smartSave}
-                            {...props}
-                        />
-                    )}
+                    {(_className, downloadProject, extended) => {
+                        if (typeof window !== 'undefined') {
+                            window.__fwFileActions = Object.assign({}, window.__fwFileActions || {}, {
+                                save: () => extended.smartSave(),
+                                saveAs: () => (extended.saveAsNew ? extended.saveAsNew() : extended.smartSave()),
+                                download: () => downloadProject()
+                            });
+                        }
+                        return (
+                            <WrappedComponent
+                                confirmReadyToReplaceProject={this.confirmReadyToReplaceProject}
+                                shouldSaveBeforeTransition={this.shouldSaveBeforeTransition}
+                                handleSaveProject={extended.smartSave}
+                                {...props}
+                            />
+                        );
+                    }}
                 </SB3Downloader>
             );
         }

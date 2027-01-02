@@ -11,9 +11,12 @@ import {isDesktop} from '../desktop.js';
 import {is3DTarget, notify} from '../engine.js';
 import {createNode, getNodeWorld, getNodes, getSpriteWorldMap, nextNodePosition, removeNodeCascade, reparentNode, saveNodes} from '../nodes.js';
 import UpdatePanel from './update-panel.jsx';
+import FileProjectPanel from './file-project-panel.jsx';
 import TopbarIcon from './topbar-icons.jsx';
 import {commitProject} from './git-panel.jsx';
+import {exportStandaloneHtml} from '../export-standalone.js';
 import {PromptDialog, useContextMenu} from './context-menu.jsx';
+import {registerSuperMenuHandlers} from '../super-menu/core.js';
 import {createHistory} from './history.js';
 import AnimationTimeline from './animation-timeline.jsx';
 import ExtensionHub from './extension-hub.jsx';
@@ -24,6 +27,8 @@ import {combo, useShortcuts} from './shortcuts.js';
 import TerminalPanel from './terminal.jsx';
 import ThemeToggle from './theme-toggle.jsx';
 import VersionStage from './version-stage.jsx';
+import ZtodoPanel from '../ztodo/ztodo.jsx';
+import SonarPanel from '../sonar/sonar.jsx';
 import {loadVersions, removeVersion, renameVersion, saveVersion} from './versions.js';
 import WindowControls from './window-controls.jsx';
 import {
@@ -42,17 +47,20 @@ import {
     getEditingTarget,
     getTargets,
     round2,
-    useVmEvents
+    useVmEvents,
+    SiteLinks
 } from './shell-common.jsx';
 import styles from './shell.css';
 
 const VIEWS = [
-    {id: 'canvas', label: '2D 画布'},
-    {id: 'modeler', label: '3D 建模'},
+    {id: 'canvas', label: '2D'},
+    {id: 'modeler', label: '3D'},
     {id: 'anim', label: '动画'},
-    {id: 'code2d', label: '代码 · 2D'},
-    {id: 'code3d', label: '代码 · 3D'},
-    {id: 'vcs', label: '热更新'},
+    {id: 'code2d', label: '代码 2D'},
+    {id: 'code3d', label: '代码 3D'},
+    {id: 'vcs', label: '文件项目管理'},
+    {id: 'ztodo', label: '转码'},
+    {id: 'sonar', label: 'Sonar'},
     {id: 'stage', label: '舞台'},
     {id: 'store', label: '扩展'}
 ];
@@ -114,6 +122,19 @@ const VsIcon = ({id, size = 18}) => {
             <svg {...common}>
                 <path d="M3.5 6.5h13l-1 9.5h-11z" fill="none" stroke="currentColor" strokeLinejoin="round" strokeWidth="1.5" />
                 <path d="M7 8.5V5.5a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+        );
+    case 'ztodo':
+        return (
+            <svg {...common}>
+                <path d="M7.6 4.8 4 10l3.6 5.2M12.4 4.8 16 10l-3.6 5.2" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+            </svg>
+        );
+    case 'sonar':
+        return (
+            <svg {...common}>
+                <path d="M6.4 3.6h7.4a1.5 1.5 0 0 1 0 3h-4.9v2.3h4a1.5 1.5 0 0 1 0 3h-4v4.7a1.5 1.5 0 0 1-3 0V5.2a1.6 1.6 0 0 1 .5-1.6z" fill="currentColor" />
+                <circle cx="15.2" cy="15.4" fill="currentColor" r="2.2" />
             </svg>
         );
     case 'vcs':
@@ -432,6 +453,39 @@ const VSCodeShell = props => {
             }
         });
     };
+
+    React.useEffect(() => registerSuperMenuHandlers({
+        getVersions: () => loadVersions(),
+        onVersionsChanged: () => setVersions(loadVersions()),
+        manageVersions: () => setActiveView('stage'),
+        openExtensionHub: () => setHubOpen(true),
+        openSettings: () => setPerfOpen(true),
+        openTerminal: () => setTerminalOpen(true),
+        openSonar: () => setActiveView('sonar'),
+        openCommand: () => setCommandOpen(true),
+        exportHtml: handleExportHtml,
+        addNode: () => setPaletteOpen(true),
+        newSprite2D: handleCreate2D,
+        newSprite3D: handleCreate3D,
+        zoomStage: () => setActiveView('stage'),
+        saveProject: () => {
+            if (typeof vm.saveProjectSb3 === 'function') {
+                vm.saveProjectSb3().then(() => showToast('项目已保存', 'ok'))
+                    .catch(() => showToast('保存项目失败', 'warn'));
+            }
+        },
+        toggleTurbo: () => {
+            const next = !(vm.runtime && vm.runtime.turboMode);
+            vm.setTurboMode(next);
+            showToast(`Turbo 模式：${next ? '开' : '关'}`, 'ok');
+        },
+        toggleFramerate: () => {
+            const current = vm.runtime && vm.runtime.frameLoop && vm.runtime.frameLoop.framerate;
+            const next = current === 30 ? 60 : 30;
+            vm.setFramerate(next);
+            showToast(`帧率：${next} FPS`, 'ok');
+        }
+    }), [vm]);
     const renameNodeById = id => {
         const node = getNodes(vm).find(item => item.id === id);
         if (!node) return;
@@ -491,6 +545,22 @@ const VSCodeShell = props => {
         if (id === selectedNodeId) setSelectedNodeId(null);
         showToast('已删除节点，可按 Ctrl+Z 撤销');
     };
+    const deleteTargetById = id => {
+        const target = getTargets(vm).find(item => item.id === id);
+        if (!target || target.isStage) return;
+        const name = target.getName();
+        if (!window.confirm(`删除角色「${name}」？挂在这个角色下的节点会一起删掉，此操作不可撤销。`)) return;
+        let next = getNodes(vm);
+        next.filter(node => node.parent === id).forEach(node => {
+            next = removeNodeCascade(next, node.id);
+        });
+        next = next.filter(node => node.parent !== id);
+        commitNodes(next);
+        vm.deleteSprite(id);
+        vm.emitTargetsUpdate();
+        if (selectedNodeId && !next.some(node => node.id === selectedNodeId)) setSelectedNodeId(null);
+        showToast(`已删除角色「${name}」`, 'warn');
+    };
     const openTreeMenu = (event, info) => {
         if (!info) return;
         if (info.type === 'stage') {
@@ -516,7 +586,9 @@ const VSCodeShell = props => {
                 {label: '只看这个角色的画布', onClick: () => {
                     setCanvasFilter(info.id);
                     setActiveView('canvas');
-                }}
+                }},
+                {separator: true},
+                {label: '删除角色', danger: true, onClick: () => deleteTargetById(info.id)}
             ]);
             return;
         }
@@ -612,8 +684,19 @@ const VSCodeShell = props => {
             .catch(() => {});
     };
 
+    const handleExportHtml = async () => {
+        showToast('正在生成单文件作品…');
+        const res = await exportStandaloneHtml(vm, '');
+        if (res.ok) {
+            showToast(`已导出 ${res.name}（${Math.round(res.size / 1024 / 1024 * 10) / 10} MB），双击即可游玩`, 'ok');
+        } else {
+            showToast(`导出失败：${res.error}`, 'warn');
+        }
+    };
+
     const commands = [
         {id: 'run', group: '运行', title: '运行项目', combo: [combo('space'), combo('f5')], run: handleRun, allowInModeler: true},
+        {id: 'exporthtml', group: '版本控制', title: '导出单文件 HTML 作品（可分享）', run: () => handleExportHtml(), allowInInput: true},
         {id: 'stop', group: '运行', title: '停止项目', combo: combo('f5', {shift: true}), run: handleStop, allowInModeler: true},
         {id: 'add2d', group: '角色', title: '新建 2D 角色', combo: combo('2', {ctrl: true, shift: true}), run: handleCreate2D},
         {id: 'add3d', group: '角色', title: '新建 3D 角色（立方体）', combo: combo('3', {ctrl: true, shift: true}), run: handleCreate3D},
@@ -673,49 +756,7 @@ const VSCodeShell = props => {
                 </div>
                 <span className={styles.titleDivider} />
                 <span className={styles.vsTitleSpacer} />
-                <button
-                    className={classNames(styles.vsRunBtn, running && styles.vsRunBtnRunning)}
-                    title="运行项目（空格）"
-                    type="button"
-                    onClick={handleRun}
-                ><TopbarIcon name="play" /></button>
-                <button className={styles.vsStopBtn} title="停止项目" type="button" onClick={handleStop}><TopbarIcon name="stop" /></button>
-                <button
-                    className={styles.vsSwitchBtn}
-                    title="命令面板（Ctrl+K）"
-                    type="button"
-                    onClick={() => setCommandOpen(true)}
-                ><TopbarIcon name="command" /></button>
-                <button
-                    className={styles.vsSwitchBtn}
-                    title="键盘快捷键速查（F1）"
-                    type="button"
-                    onClick={() => setHelpOpen(true)}
-                ><TopbarIcon name="help" /></button>
-                <button
-                    className={styles.vsSwitchBtn}
-                    title="设置中心（Ctrl+Shift+P）"
-                    type="button"
-                    onClick={() => setPerfOpen(true)}
-                ><TopbarIcon name="settings" /></button>
-                <button
-                    className={styles.vsSwitchBtn}
-                    title="扩展中心（Ctrl+E）"
-                    type="button"
-                    onClick={() => setHubOpen(true)}
-                ><TopbarIcon name="extensions" /></button>
-                <button
-                    className={styles.vsSwitchBtn}
-                    title="终端（F2）"
-                    type="button"
-                    onClick={() => setTerminalOpen(true)}
-                ><TopbarIcon name="terminal" /></button>
-                <button
-                    className={styles.vsSwitchBtn}
-                    title="返回模式选择"
-                    type="button"
-                    onClick={leaveMode}
-                ><TopbarIcon name="switch" /></button>
+                <SiteLinks className={styles.vsSwitchBtn} />
                 <ThemeToggle />
                 <WindowControls />
             </div>
@@ -766,6 +807,7 @@ const VSCodeShell = props => {
                                 commitNodes(removeNodeCascade(getNodes(vm), id));
                             }}
                             onReparent={handleReparent}
+                            onRemoveTarget={deleteTargetById}
                             onRowMenu={openTreeMenu}
                             onSelectNode={setSelectedNodeId}
                         />
@@ -790,6 +832,44 @@ const VSCodeShell = props => {
                                 <span>{view.label}</span>
                             </button>
                         ))}
+                        <div className={styles.shellToolGroup}>
+                            <button
+                                className={styles.shellToolBtn}
+                                title="命令面板（Ctrl+K）"
+                                type="button"
+                                onClick={() => setCommandOpen(true)}
+                            ><TopbarIcon name="command" /></button>
+                            <button
+                                className={styles.shellToolBtn}
+                                title="键盘快捷键速查（F1）"
+                                type="button"
+                                onClick={() => setHelpOpen(true)}
+                            ><TopbarIcon name="help" /></button>
+                            <button
+                                className={styles.shellToolBtn}
+                                title="设置中心（Ctrl+Shift+P）"
+                                type="button"
+                                onClick={() => setPerfOpen(true)}
+                            ><TopbarIcon name="settings" /></button>
+                            <button
+                                className={styles.shellToolBtn}
+                                title="扩展中心（Ctrl+E）"
+                                type="button"
+                                onClick={() => setHubOpen(true)}
+                            ><TopbarIcon name="extensions" /></button>
+                            <button
+                                className={styles.shellToolBtn}
+                                title="终端（F2）"
+                                type="button"
+                                onClick={() => setTerminalOpen(true)}
+                            ><TopbarIcon name="terminal" /></button>
+                            <button
+                                className={styles.shellToolBtn}
+                                title="返回模式选择"
+                                type="button"
+                                onClick={leaveMode}
+                            ><TopbarIcon name="switch" /></button>
+                        </div>
                     </div>
                     <div className={styles.vsEditor}>
                         {activeView === 'canvas' ? (
@@ -1002,6 +1082,7 @@ const VSCodeShell = props => {
                                         >⤡</button>
                                         <button
                                             className={styles.stageFullBtnPrimary}
+                                            data-fw-green-flag="1"
                                             title="运行项目"
                                             type="button"
                                             onClick={handleRun}
@@ -1028,9 +1109,19 @@ const VSCodeShell = props => {
                                 <StorePanel vm={vm} onOpenLibrary={onExtensionButtonClick} />
                             </div>
                         ) : null}
+                        {activeView === 'ztodo' ? (
+                            <div className={styles.vsViewFill}>
+                                <ZtodoPanel vm={vm} />
+                            </div>
+                        ) : null}
+                        {activeView === 'sonar' ? (
+                            <div className={styles.vsViewFill}>
+                                <SonarPanel vm={vm} />
+                            </div>
+                        ) : null}
                         {activeView === 'vcs' ? (
                             <div className={styles.vsViewFill}>
-                                <UpdatePanel />
+                                <FileProjectPanel vm={vm} onAskSonar={() => setActiveView('sonar')} />
                             </div>
                         ) : null}
                     </div>
@@ -1038,10 +1129,10 @@ const VSCodeShell = props => {
                 <aside
                     className={styles.vsRight}
                     style={{
-                        display: activeView === 'store' || activeView === 'vcs' || activeView === 'stage' ? 'none' : 'flex'
+                        display: activeView === 'store' || activeView === 'vcs' || activeView === 'ztodo' || activeView === 'sonar' || activeView === 'stage' ? 'none' : 'flex'
                     }}
                 >
-                    {activeView !== 'stage' && activeView !== 'store' ? (
+                    {activeView !== 'stage' && activeView !== 'store' && activeView !== 'ztodo' && activeView !== 'sonar' ? (
                         <div className={styles.stageDock}>
                             <div className={styles.dockHeader} onContextMenu={openStageMenu}>
                                 <span className={styles.dockTitle}>舞台预览</span>

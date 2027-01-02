@@ -15,10 +15,18 @@ const tabListeners = new Set();
 
 const makeId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+const isMockDebugText = text => {
+    const s = String(text || '');
+    return /模拟回复[：:]\s*已收到/.test(s) || (/当前模型名是/.test(s) && /max_tokens/.test(s));
+};
+
 const cleanMessage = m => {
     if (!m || typeof m !== 'object') return null;
     const role = m.role === 'user' ? 'user' : 'assistant';
-    const out = {role, content: typeof m.content === 'string' ? m.content : ''};
+    const text = typeof m.content === 'string' ? m.content : '';
+    // 清掉旧版本测试模拟服务留下的固定调试回复
+    if (role === 'assistant' && isMockDebugText(text)) return null;
+    const out = {role, content: text};
     if (m.error) out.error = String(m.error);
     return out;
 };
@@ -166,6 +174,15 @@ export const appendMessage = (chatId, message) => {
         });
     }).sort((a, b) => b.updatedAt - a.updatedAt);
     commit(Object.assign({}, state, {chats}));
+};
+
+/** 清空某个对话里的消息，但保留对话本身和标题 */
+export const clearChatMessages = chatId => {
+    const state = getChatState();
+    if (!chatId || !state.chats.some(c => c.id === chatId)) return;
+    commit(Object.assign({}, state, {
+        chats: state.chats.map(c => (c.id === chatId ? Object.assign({}, c, {messages: [], updatedAt: Date.now()}) : c))
+    }));
 };
 
 /** 删掉某条消息（比如重试前清掉失败的那条） */

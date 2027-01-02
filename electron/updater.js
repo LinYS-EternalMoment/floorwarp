@@ -223,6 +223,31 @@ async function run (mode) {
     return {status: 'downloaded', latest, current};
 }
 
+let releasesCache = {time: 0, data: null};
+
+async function fetchReleases () {
+    if (releasesCache.data && Date.now() - releasesCache.time < 5 * 60 * 1000) {
+        return releasesCache.data;
+    }
+    const list = await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=100`);
+    const releases = (Array.isArray(list) ? list : []).map(item => ({
+        version: String(item.tag_name || item.name || '').replace(/^v/i, ''),
+        title: String(item.name || item.tag_name || ''),
+        date: String(item.published_at || item.created_at || '').slice(0, 10),
+        notes: String(item.body || ''),
+        prerelease: Boolean(item.prerelease),
+        draft: Boolean(item.draft),
+        htmlUrl: String(item.html_url || ''),
+        assets: (item.assets || []).map(asset => ({
+            name: String(asset.name || ''),
+            size: Number(asset.size) || 0,
+            url: String(asset.browser_download_url || '')
+        }))
+    }));
+    releasesCache = {time: Date.now(), data: releases};
+    return releases;
+}
+
 let running = false;
 
 async function startAutoUpdate () {
@@ -246,6 +271,13 @@ function registerUpdaterHandlers () {
     ipcMain.handle('fw:update:set', (event, enabled) => writeConfig({autoUpdate: Boolean(enabled)}));
     ipcMain.handle('fw:update:check', (event, mode) => run(mode === 'interactive' ? 'interactive' : 'silent'));
     ipcMain.handle('fw:update:apply', () => run('auto'));
+    ipcMain.handle('fw:update:releases', async () => {
+        try {
+            return {ok: true, releases: await fetchReleases()};
+        } catch (e) {
+            return {ok: false, error: String((e && e.message) || e), releases: []};
+        }
+    });
     ipcMain.handle('fw:update:ask', async () => {
         const cfg = readConfig();
         if (typeof cfg.autoUpdate === 'boolean') return cfg;

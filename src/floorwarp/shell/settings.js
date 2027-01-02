@@ -12,7 +12,11 @@ const DEFAULTS = {
     // 删除角色 / 节点前先问一句
     confirmDelete: true,
     // 右键「保存机器码」后立刻切到新版本页
-    autoSwitchVersion: true
+    autoSwitchVersion: true,
+    // 外观（浅/深）跟随操作系统设置
+    followSystemTheme: false,
+    // 每块积木右上角显示 F（解释）/ Z（Ztodo 转码检查）小按钮
+    showBlockActions: true
 };
 
 let cache = null;
@@ -80,5 +84,7 @@ export const SETTING_LABELS = {
     hudClones: '舞台显示克隆数',
     hudMouse: '舞台显示鼠标坐标',
     confirmDelete: '删除前二次确认',
-    autoSwitchVersion: '保存机器码后切到新版本'
+    autoSwitchVersion: '保存机器码后切到新版本',
+    followSystemTheme: '外观跟随系统',
+    showBlockActions: '积木右上角显示 F / Z 按钮'
 };

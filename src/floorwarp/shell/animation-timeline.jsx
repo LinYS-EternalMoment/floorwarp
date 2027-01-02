@@ -268,13 +268,17 @@ const AnimationTimeline = props => {
         try {
             const buffer = await file.arrayBuffer();
             const result = await parseGLTFAnimations(buffer);
-            if (!result.clips.length) {
+            const allClips = [
+                ...(result.clips || []),
+                ...(result.skeletalClips || [])
+            ];
+            if (!allClips.length) {
                 const detail = result.skipped.length ? `（${result.skipped[0].reason}）` : '';
                 showNotice(`${file.name} 里没有可导入的动画${detail}`, true);
                 return;
             }
             let lastId = '';
-            result.clips.forEach((data, index) => {
+            allClips.forEach((data, index) => {
                 const existing = getAnimations(activeTarget).map(item => item.name);
                 const name = uniqueClipName(existing, data.name || `glTF 动画 ${index + 1}`);
                 const created = createAnimationClip(activeTarget, name);
@@ -282,7 +286,8 @@ const AnimationTimeline = props => {
                 updateAnimationClip(activeTarget, created.id, {
                     duration: data.duration,
                     loop: data.loop,
-                    tracks: data.tracks
+                    skeletal: data.skeletal === true,
+                    tracks: data.tracks || {}
                 });
                 lastId = created.id;
             });
@@ -292,9 +297,14 @@ const AnimationTimeline = props => {
                 setSelectedKey(null);
                 commit();
             }
+            const skeletalCount = (result.skeletalClips || []).length;
             const skipText = result.skipped.length ?
                 `，跳过 ${result.skipped.length} 段（${result.skipped[0].reason}）` : '';
-            showNotice(`已从 ${file.name} 导入 ${result.clips.length} 段动画${skipText}`, false);
+            const skeletalText = skeletalCount ? `（含 ${skeletalCount} 段骨骼动画）` : '';
+            showNotice(
+                `已从 ${file.name} 导入 ${allClips.length} 段动画${skeletalText}${skipText}`,
+                false
+            );
         } catch (error) {
             showNotice(`导入失败：${(error && error.message) || error}`, true);
         } finally {
@@ -580,12 +590,14 @@ const AnimationTimeline = props => {
                             type="button"
                             onClick={stopPreview}
                         >■ 停止</button>
-                        <button
-                            className={styles.animBtn}
-                            title="把当前 3D 角色的姿态记为关键帧（位置 / 旋转 / 缩放共 7 项）"
-                            type="button"
-                            onClick={recordAllKeys}
-                        >◆ 记录当前姿态</button>
+                        {clip.skeletal ? null : (
+                            <button
+                                className={styles.animBtn}
+                                title="把当前 3D 角色的姿态记为关键帧（位置 / 旋转 / 缩放共 7 项）"
+                                type="button"
+                                onClick={recordAllKeys}
+                            >◆ 记录当前姿态</button>
+                        )}
                         <span
                             className={styles.animTimeReadout}
                             data-playing={playing ? '1' : '0'}
@@ -623,7 +635,13 @@ const AnimationTimeline = props => {
                                 />
                             </div>
                         </div>
-                        {ANIMATION_PROPERTIES.map(prop => {
+                        {clip.skeletal ? (
+                            <div className={styles.animSkeletalHint} data-anim-skeletal="1">
+                                骨骼动画片段：由导入的 glTF 骨架（SkinnedMesh + AnimationMixer）驱动，
+                                不支持手动打帧。可修改名称 / 时长 / 循环；拖动播放头与播放预览可用。
+                                运行时用「3D 播放动画 [名称]」触发。
+                            </div>
+                        ) : ANIMATION_PROPERTIES.map(prop => {
                             const keys = clip.tracks[prop] || [];
                             const label = ANIMATION_PROPERTY_LABELS[prop];
                             const rowActive = selectedKey && selectedKey.prop === prop;

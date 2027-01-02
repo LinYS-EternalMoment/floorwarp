@@ -47,6 +47,16 @@ const onSystemPreferenceChange = onChange => {
  * @returns {Theme} the theme
  */
 const detectTheme = () => {
+    // A9：编辑器偏好里开了「外观跟随系统」时，优先按操作系统外观，
+    // 覆盖手动保存的深浅偏好（accent / blocks 偏好不受影响）。
+    try {
+        const fwSettings = JSON.parse(localStorage.getItem('fw.settings.v1') || '{}');
+        if (fwSettings.followSystemTheme === true) {
+            return systemPreferencesTheme();
+        }
+    } catch (e) {
+        // ignore
+    }
     const systemPreferences = systemPreferencesTheme();
 
     try {
@@ -110,5 +120,7 @@ const persistTheme = theme => {
 export {
     onSystemPreferenceChange,
     detectTheme,
-    persistTheme
+    persistTheme,
+    systemPreferencesTheme,
+    PREFERS_DARK_QUERY
 };

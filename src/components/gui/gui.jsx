@@ -13,12 +13,14 @@ import Blocks from '../../containers/blocks.jsx';
 import CostumeTab from '../../containers/costume-tab.jsx';
 import CreateSpriteModal from '../../floorwarp/create-sprite-modal.jsx';
 import OpenProjectBridge from '../../floorwarp/open-project.jsx';
+import SuperContextMenu from '../../floorwarp/shell/super-context-menu.jsx';
 // 三套外壳与模式选择页按需懒加载：首屏不解析未选中的外壳代码，选中后再加载对应 chunk
 const ModeChooser = React.lazy(() => import('../../floorwarp/shell/mode-chooser.jsx'));
 const GodotShell = React.lazy(() => import('../../floorwarp/shell/godot-shell.jsx'));
 const TurboShell = React.lazy(() => import('../../floorwarp/shell/turbo-shell.jsx'));
 const VSCodeShell = React.lazy(() => import('../../floorwarp/shell/vscode-shell.jsx'));
 import {getInitialUiMode, setUiMode as persistUiMode} from '../../floorwarp/shell/ui-mode.js';
+import ProjectTagPrompt from '../../floorwarp/shell/project-tag-prompt.jsx';
 import TargetPane from '../../containers/target-pane.jsx';
 import SoundTab from '../../containers/sound-tab.jsx';
 import StageWrapper from '../../containers/stage-wrapper.jsx';
@@ -185,6 +187,7 @@ const GUIComponent = props => {
     // 保证不管选哪种模式，最上面那一栏长得一模一样。
     const menuBarNode = (
         <MenuBar
+            vm={vm}
             accountNavOpen={accountNavOpen}
             authorId={authorId}
             authorThumbnailUrl={authorThumbnailUrl}
@@ -258,6 +261,7 @@ const GUIComponent = props => {
             <React.Fragment>
                 <TWSecurityManager securityManager={securityManager} />
                 <TWRestorePointManager />
+                <ProjectTagPrompt />
                 {usernameModalVisible && <TWUsernameModal />}
                 {settingsModalVisible && <TWSettingsModal />}
                 {customExtensionModalVisible && <TWCustomExtensionModal />}
@@ -308,6 +312,7 @@ const GUIComponent = props => {
             >
                 {alwaysEnabledModals}
                 <OpenProjectBridge vm={vm} />
+                <SuperContextMenu vm={vm} />
                 {telemetryModalVisible ? (
                     <TelemetryModal
                         isRtl={isRtl}

@@ -224,6 +224,9 @@ class Interface extends React.Component {
         } = this.props;
         const isHomepage = isPlayerOnly && !isFullScreen;
         const isEditor = !isPlayerOnly;
+        // 单文件导出的作品（见 src/floorwarp/export-standalone.js）：隐藏首页的
+        // 项目输入 / 精选作品区，只保留舞台与控制条。
+        const isStandalone = typeof window !== 'undefined' && Boolean(window.FW_STANDALONE_PROJECT);
         return (
             <div
                 className={classNames(styles.container, {
@@ -258,7 +261,7 @@ class Interface extends React.Component {
                         backpackHost="_local_"
                         {...props}
                     />
-                    {isHomepage ? (
+                    {isHomepage && !isStandalone ? (
                         <React.Fragment>
                             {isBrowserSupported() ? null : (
                                 <BrowserModal isRtl={isRtl} />
