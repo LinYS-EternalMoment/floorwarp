@@ -21,6 +21,11 @@ export const NATIVE_MENU_SELECTORS = [
     '.blocklyHtmlInput',
     '.blocklyDraggable',
     '.blocklyBlockCanvas',
+    '.blocklyWorkspace',
+    '.blocklySvg',
+    '.blocklyToolboxDiv',
+    '.blocklyFlyout',
+    '.injectionDiv',
     '.monaco-editor',
     '.cm-editor',
     '.CodeMirror',
@@ -230,6 +235,8 @@ export const buildGeneralMenu = ({zone = 'global', errors = [], selection = '', 
         items.push(item('添加节点…', ACTIONS.ADD_NODE));
         items.push(item('新建 2D 角色', ACTIONS.NEW_SPRITE_2D));
         items.push(item('新建 3D 角色', ACTIONS.NEW_SPRITE_3D));
+        items.push(item('运行项目', ACTIONS.RUN));
+        items.push(item('停止项目', ACTIONS.STOP));
         items.push(sep());
     }
     if (zone === 'tree') {
@@ -238,16 +245,6 @@ export const buildGeneralMenu = ({zone = 'global', errors = [], selection = '', 
         items.push(item('新建 3D 角色', ACTIONS.NEW_SPRITE_3D));
         items.push(sep());
     }
-    items.push(section('编译与运行'));
-    items.push(item('编译运行', ACTIONS.COMPILE_RUN));
-    items.push(item('运行项目', ACTIONS.RUN));
-    items.push(item('停止项目', ACTIONS.STOP));
-    items.push(item('保存机器码', ACTIONS.COMPILE));
-    items.push(item('选择编译', ACTIONS.SELECTIVE_COMPILE, {
-        hint: errors.length ? `${errors.length} 处报错` : '暂无报错记录',
-        disabled: !errors.length
-    }));
-    items.push(sep());
     items.push(section('超级工具'));
     items.push(item('扩展中心…', ACTIONS.OPEN_EXTENSION_HUB));
     items.push(item('终端…', ACTIONS.OPEN_TERMINAL));

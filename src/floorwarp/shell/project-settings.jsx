@@ -1,4 +1,5 @@
 import React from 'react';
+import {ShortcutHelpBody} from './overlays.jsx';
 import Draggable from 'react-draggable';
 import PropTypes from 'prop-types';
 import {connect} from 'react-redux';
@@ -113,16 +114,14 @@ Field.propTypes = {
     label: PropTypes.string.isRequired
 };
 
-const SHORTCUTS = [
-    ['Ctrl+K', '打开命令面板'], ['F1', '打开快捷键说明'], ['F2', '打开终端'],
-    ['Ctrl+S', '保存项目'], ['Ctrl+Shift+M', '保存机器码 / 并行版本'],
-    ['Ctrl+Z', '撤销场景操作'], ['Ctrl+Shift+Z', '重做场景操作'],
-    ['Ctrl+E', '打开统一扩展库'], ['Ctrl+1', '切换到 2D'], ['Ctrl+2', '切换到 3D'],
-    ['Ctrl+3', '切换到代码'], ['Ctrl+4', '切换到动画'], ['Ctrl+5', '切换到舞台'],
-    ['空格', '运行项目'], ['Esc', '关闭当前窗口或退出放大舞台']
-];
+
 const ProjectSettingsPage = ({vm, theme, onChangeTheme, onClose}) => {
     const [tab, setTab] = React.useState('appearance');
+    // 快捷键数据与 F1 速查同源：外壳把命令表注册到 window.__fwCommands
+    const helpCommands = React.useMemo(
+        () => (Array.isArray(typeof window !== 'undefined' && window.__fwCommands) ? window.__fwCommands : []),
+        []
+    );
     const dark = theme && theme.gui === 'dark';
     const [meta, setMeta] = React.useState(loadProjectMeta);
     const [conf, setConf] = React.useState(getSettings);
@@ -195,7 +194,7 @@ const ProjectSettingsPage = ({vm, theme, onChangeTheme, onClose}) => {
                         <div className={styles.brandMark}>FW</div>
                         <div>
                             <div className={styles.brandTitle}>项目设置</div>
-                            <div className={styles.brandSub}>FloorWarp 1.1.6</div>
+                            <div className={styles.brandSub}>FloorWarp 1.2.0</div>
                         </div>
                     </div>
                     <nav className={styles.nav}>
@@ -244,7 +243,16 @@ const ProjectSettingsPage = ({vm, theme, onChangeTheme, onClose}) => {
                             </React.Fragment>
                         ) : null}
                         {tab === 'shortcuts' ? (
-                            <div className={styles.card}>{SHORTCUTS.map(row => <div className={styles.aboutRow} key={row[0]}><div className={styles.rowLabel}>{row[1]}</div><kbd>{row[0]}</kbd></div>)}</div>
+                            <div className={styles.card}>
+                                <div className={styles.rowHint}>
+                                    与舞台工具栏的快捷键速查（F1）共用同一份数据，来自当前界面的命令表。
+                                </div>
+                                {helpCommands.length ? (
+                                    <ShortcutHelpBody commands={helpCommands} />
+                                ) : (
+                                    <div className={styles.rowLabel}>当前界面还没有注册命令表。</div>
+                                )}
+                            </div>
                         ) : null}
                         {tab === 'feedback' ? (
                             <div className={styles.card}>
@@ -446,7 +454,7 @@ const ProjectSettingsPage = ({vm, theme, onChangeTheme, onClose}) => {
                             <div className={styles.card}>
                                 <div className={styles.aboutRow}>
                                     <div>
-                                        <div className={styles.rowLabel}>FloorWarp 1.1.6</div>
+                                        <div className={styles.rowLabel}>FloorWarp 1.2.0</div>
                                         <div className={styles.rowHint}>Scratch 3 桌面改版：3D 编辑器、Sonar AI 助手、Ztodo 多语言转码、项目树系统扩展。</div>
                                     </div>
                                 </div>

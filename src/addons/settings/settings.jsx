@@ -55,7 +55,10 @@ if (locale !== 'en') {
     }
 }
 
-document.title = `${settingsTranslations.title} - ${APP_NAME}`;
+// FloorWarp：作为「插件中心」嵌入编辑器时不允许覆盖窗口标题
+if (!window.__fwEmbeddedAddons) {
+    document.title = `${settingsTranslations.title} - ${APP_NAME}`;
+}
 const theme = detectTheme();
 applyGuiColors(theme);
 

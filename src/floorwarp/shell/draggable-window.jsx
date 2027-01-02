@@ -11,6 +11,14 @@ const DraggableWindow = ({children, className, height, title, width, position, o
         height: Math.min(height, window.innerHeight - 32)
     }));
     const drag = React.useRef(null);
+    const resizeRaf = React.useRef(0);
+    const requestViewResize = () => {
+        if (resizeRaf.current) return;
+        resizeRaf.current = window.requestAnimationFrame(() => {
+            resizeRaf.current = 0;
+            window.dispatchEvent(new Event('resize'));
+        });
+    };
     React.useEffect(() => {
         const onMove = event => {
             const action = drag.current;
@@ -25,14 +33,19 @@ const DraggableWindow = ({children, className, height, title, width, position, o
                     width: Math.max(320, Math.min(window.innerWidth - action.left, action.width + event.clientX - action.x)),
                     height: Math.max(220, Math.min(window.innerHeight - action.top, action.height + event.clientY - action.y))
                 }));
+                requestViewResize();
             }
         };
-        const onUp = () => {drag.current = null;};
+        const onUp = () => {
+            if (drag.current && drag.current.type === 'resize') requestViewResize();
+            drag.current = null;
+        };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
         return () => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
+            if (resizeRaf.current) window.cancelAnimationFrame(resizeRaf.current);
         };
     }, []);
     const start = (event, type) => {

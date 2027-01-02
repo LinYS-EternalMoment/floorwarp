@@ -116,9 +116,35 @@ CommandPalette.propTypes = {
     onClose: PropTypes.func.isRequired
 };
 
-/** F1 快捷键速查表，内容与命令表同源 */
-export const ShortcutHelp = ({commands, onClose}) => {
+/** 快捷键速查内容体：F1 弹窗与设置中心共用同一份代码 */
+export const ShortcutHelpBody = ({commands}) => {
     const groups = React.useMemo(() => groupShortcuts(commands), [commands]);
+    if (!groups.length) {
+        return <div className={styles.helpBody}>当前界面没有已注册的快捷键。</div>;
+    }
+    return (
+        <React.Fragment>
+            {groups.map(group => (
+                <div key={group.group} className={styles.helpGroup}>
+                    <div className={styles.helpGroupTitle}>{group.group}</div>
+                    {group.items.map(command => (
+                        <div key={command.id} className={styles.helpRow}>
+                            <span className={styles.helpRowTitle}>{command.title}</span>
+                            <kbd className={styles.helpCombo}>{formatCombo(command.combo)}</kbd>
+                        </div>
+                    ))}
+                </div>
+            ))}
+        </React.Fragment>
+    );
+};
+
+ShortcutHelpBody.propTypes = {
+    commands: PropTypes.array.isRequired
+};
+
+/** F1 快捷键速查表，内容与命令表同源（设置中心的快捷键栏目共用 ShortcutHelpBody） */
+export const ShortcutHelp = ({commands, onClose}) => {
     useEscapeClose(onClose);
     return (
         <div className={styles.cmdBackdrop} onPointerDown={onClose}>
@@ -133,17 +159,7 @@ export const ShortcutHelp = ({commands, onClose}) => {
                     <button className={styles.helpClose} title="关闭（Esc）" type="button" onClick={onClose}>×</button>
                 </div>
                 <div className={styles.helpBody}>
-                    {groups.map(group => (
-                        <div key={group.group} className={styles.helpGroup}>
-                            <div className={styles.helpGroupTitle}>{group.group}</div>
-                            {group.items.map(command => (
-                                <div key={command.id} className={styles.helpRow}>
-                                    <span className={styles.helpRowTitle}>{command.title}</span>
-                                    <kbd className={styles.helpCombo}>{formatCombo(command.combo)}</kbd>
-                                </div>
-                            ))}
-                        </div>
-                    ))}
+                    <ShortcutHelpBody commands={commands} />
                 </div>
             </div>
         </div>

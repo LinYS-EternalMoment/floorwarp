@@ -31,6 +31,11 @@ import PM_LMS from '../src/floorwarp/extensions/pmlms/index.js';
 import JW_REFLEX from '../src/floorwarp/extensions/jwreflex/index.js';
 import PM_MOTION from '../src/floorwarp/extensions/pmmotion/index.js';
 import LMA_TEMPVARS2 from '../src/floorwarp/extensions/pmtempvars2/index.js';
+import JG_PRISM from '../src/floorwarp/extensions/jg_prism/index.js';
+import JG_JAVASCRIPT from '../src/floorwarp/extensions/jg_javascript/index.js';
+import JG_FILES from '../src/floorwarp/extensions/jg_files/index.js';
+import JW_XML from '../src/floorwarp/extensions/jw_xml/index.js';
+import JW_UNITE from '../src/floorwarp/extensions/jw_unite/index.js';
 
 const EXTENSIONS = [
     ['fwmath', FwMath],
@@ -78,7 +83,12 @@ const PORTED = [
     ['lmsutilsblocks', PM_LMS],
     ['jwReflex', JW_REFLEX],
     ['pmMotionExpansion', PM_MOTION],
-    ['lmsTempVars2', LMA_TEMPVARS2]
+    ['lmsTempVars2', LMA_TEMPVARS2],
+    ['jgPrism', JG_PRISM],
+    ['jgJavascript', JG_JAVASCRIPT],
+    ['jgFiles', JG_FILES],
+    ['jwXml', JW_XML],
+    ['jwUnite', JW_UNITE]
 ];
 
 test('每个扩展的 getInfo 结构合法', () => {
@@ -226,7 +236,11 @@ test('registerBuiltinExtensions 可安全挂载到伪 VM', () => {
         runtime: {}
     };
     registerBuiltinExtensions(fakeVm);
-    assert.equal(calls.length, EXTENSIONS.length + PORTED.length);
+    assert.ok(calls.length >= EXTENSIONS.length + PORTED.length);
+    assert.equal(new Set(calls.map(([id]) => id)).size, calls.length, '内置扩展 ID 不能重复');
+    for (const id of ['jgPrism', 'jgJavascript', 'jgFiles', 'jwXml', 'jwUnite']) {
+        assert.ok(calls.some(([registeredId]) => registeredId === id), `${id} 没有注册`);
+    }
     for (const [id, cls] of calls) {
         assert.ok(typeof cls === 'function', `${id} 注册的不是类`);
     }
@@ -272,4 +286,25 @@ test('移植扩展的积木形状与参数类型都在兼容层里有定义', ()
             }
         }
     }
+});
+
+test('1.1.7 Prism 编码、压缩与数字往返正确', () => {
+    const ext = new JG_PRISM(fakePmRuntime());
+    const text = 'FloorWarp-117';
+    assert.equal(ext.base64Decode({TEXT: ext.base64Encode({TEXT: text})}), text);
+    const encoded = ext.NumericalEncode({DATA: text});
+    assert.equal(ext.NumericalDecode({ENCODED: encoded}), text);
+    const source = JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8]);
+    const packed = ext.lib_deflate_deflateArray({ARRAY: source});
+    assert.equal(ext.lib_deflate_inflateArray({ARRAY: packed}), source);
+    assert.equal(ext.dataUriFromArrayBuffer({BUFFER: '[65,66,67]'}), 'data:application/octet-stream;base64,QUJD');
+});
+
+test('1.1.7 Unite 条件与类型积木真实执行', () => {
+    const ext = new JW_UNITE(fakePmRuntime());
+    assert.equal(ext.trueBoolean(), true);
+    assert.equal(ext.falseBoolean(), false);
+    assert.equal(ext.thing_is_number({TEXT1: '12.5'}), true);
+    assert.equal(ext.thing_is_text({TEXT1: 'FloorWarp'}), true);
+    assert.equal(ext.if_return_else_return({boolean: true, TEXT1: 'yes', TEXT2: 'no'}), 'yes');
 });

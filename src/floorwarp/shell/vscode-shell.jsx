@@ -7,10 +7,11 @@ import Blocks from '../../containers/blocks.jsx';
 import {BLOCKS_TAB_INDEX} from '../../reducers/editor-tab';
 import {Theme} from '../../lib/themes';
 import FloorWarpModeler from '../modeler/modeler.jsx';
+import Empty3DWorkspace from '../modeler/empty-workspace.jsx';
+import WorkspaceWindows from './workspace-windows.jsx';
 import {isDesktop} from '../desktop.js';
 import {is3DTarget, notify} from '../engine.js';
 import {createNode, getNodeWorld, getNodes, getSpriteWorldMap, nextNodePosition, removeNodeCascade, reparentNode, saveNodes} from '../nodes.js';
-import UpdatePanel from './update-panel.jsx';
 import FileProjectPanel from './file-project-panel.jsx';
 import TopbarIcon from './topbar-icons.jsx';
 import {commitProject} from './git-panel.jsx';
@@ -20,6 +21,7 @@ import {registerSuperMenuHandlers} from '../super-menu/core.js';
 import {createHistory} from './history.js';
 import AnimationTimeline from './animation-timeline.jsx';
 import ExtensionHub from './extension-hub.jsx';
+import PluginSettingsWindow from './plugin-settings-window.jsx';
 import {getSetting} from './settings.js';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
 import PerformancePanel from './performance.jsx';
@@ -35,7 +37,6 @@ import {
     Canvas2D,
     CubeGlyph,
     Inspector,
-    Modeler3DLanding,
     NodeGlyph,
     NodePalette,
     StageView,
@@ -185,6 +186,8 @@ const VSCodeShell = props => {
     const [terminalOpen, setTerminalOpen] = React.useState(false);
     const [perfOpen, setPerfOpen] = React.useState(false);
     const [hubOpen, setHubOpen] = React.useState(false);
+    const [pluginOpen, setPluginOpen] = React.useState(false);
+    const [workspace, setWorkspace] = React.useState([]);
     const [paletteOpen, setPaletteOpen] = React.useState(false);
     const [toast, setToast] = React.useState(null);
     const resizeRaf = React.useRef(0);
@@ -196,8 +199,9 @@ const VSCodeShell = props => {
     // 先收起浮层（右键菜单、命令面板、重命名弹窗）再切模式，避免卸载顺序冲突
     const leaveMode = () => {
         const hadOverlay = commandOpen || helpOpen || terminalOpen || perfOpen || hubOpen || paletteOpen ||
-            Boolean(ctxMenu.menu) || Boolean(renameState);
+            workspace.length > 0 || Boolean(ctxMenu.menu) || Boolean(renameState);
         ctxMenu.close();
+        setWorkspace([]);
         setRenameState(null);
         setCommandOpen(false);
         setHelpOpen(false);
@@ -229,10 +233,23 @@ const VSCodeShell = props => {
         const openHub = () => setHubOpen(true);
         window.__fwHubAvailable = true;
         window.addEventListener('fw:open-extension-hub', openHub);
+        window.__fwPluginsAvailable = true;
+        const openPlugins = () => setPluginOpen(true);
+        window.addEventListener('fw:open-plugins', openPlugins);
         return () => {
             window.__fwHubAvailable = false;
             window.removeEventListener('fw:open-extension-hub', openHub);
+            window.__fwPluginsAvailable = false;
+            window.removeEventListener('fw:open-plugins', openPlugins);
         };
+    }, []);
+
+    React.useEffect(() => {
+        const openWorkspace = () => setWorkspace([
+            {id: 'vs-stage-window', view: 'stage'}, {id: 'vs-code-window', view: 'code'}
+        ]);
+        window.addEventListener('fw:open-workspace', openWorkspace);
+        return () => window.removeEventListener('fw:open-workspace', openWorkspace);
     }, []);
 
     useVmEvents(vm, ['targetsUpdate', 'FLOORWARP_UPDATE', 'PROJECT_RUN_START', 'PROJECT_RUN_STOP']);
@@ -286,12 +303,18 @@ const VSCodeShell = props => {
     const nodes = getNodes(vm);
     const selectedNode = selectedNodeId ? (nodes.find(node => node.id === selectedNodeId) || null) : null;
     const editingId = editing && !editing.isStage ? editing.id : null;
+    // 舞台也有自己的代码，默认打开舞台标签（与 Scratch 原版一致）
+    const codeFocusId = editing ? editing.id : null;
 
     // 当前编辑的角色自动出现在代码标签条里
     React.useEffect(() => {
-        if (!editingId) return;
-        setCodeTabs(prev => (prev.includes(editingId) ? prev : [...prev, editingId]));
-    }, [editingId]);
+        const stage = targets.find(target => target.isStage);
+        if (stage) setCodeTabs(prev => (prev.includes(stage.id) ? prev : [stage.id, ...prev]));
+    }, [vm]);
+    React.useEffect(() => {
+        if (!codeFocusId) return;
+        setCodeTabs(prev => (prev.includes(codeFocusId) ? prev : [...prev, codeFocusId]));
+    }, [codeFocusId]);
 
     const commitNodes = (next, options = {}) => {
         historyRef.current.record(getNodes(vm), options.coalesceKey);
@@ -731,6 +754,13 @@ const VSCodeShell = props => {
         {id: 'hub', group: '全局', title: '扩展中心（内置扩展合集）', combo: combo('e', {ctrl: true}), run: () => setHubOpen(true), allowInInput: true},
         {id: 'mode', group: '全局', title: '切换界面模式（返回选择页）', run: leaveMode}
     ];
+    // 注册给设置中心的快捷键栏目（与 F1 速查共用同一份命令表）
+    React.useEffect(() => {
+        window.__fwCommands = commands;
+        return () => {
+            if (window.__fwCommands === commands) window.__fwCommands = null;
+        };
+    }, [commands]);
     useShortcuts(commands);
 
     const isCodeView = activeView === 'code2d' || activeView === 'code3d';
@@ -740,6 +770,57 @@ const VSCodeShell = props => {
             id: mode === '3d' ? 'floorwarp3d' : 'motion',
             nonce: prev.nonce + 1
         }));
+    };
+    const workspaceCode = workspace.some(item => item.view === 'code');
+    const workspaceStage = workspace.some(item => item.view === 'stage');
+    const blocksVisible = isCodeView || workspaceCode;
+    const blocksNode = (
+        <div className={styles.blocksHost} style={{display: blocksVisible ? 'block' : 'none'}}>
+            <Blocks
+                focusCategory={focusCategory}
+                canUseCloud={canUseCloud}
+                grow={1}
+                isVisible={blocksVisible}
+                options={{media: `${basePath}static/${theme.getBlocksMediaFolder()}/`}}
+                stageSize="large"
+                onOpenCustomExtensionModal={onOpenCustomExtensionModal}
+                theme={theme}
+                vm={vm}
+            />
+        </div>
+    );
+    const renderWorkspaceView = (view, id) => {
+        if (view === 'code') return blocksNode;
+        if (view === 'stage') return <StageView mode="fill" vm={vm} />;
+        if (view === 'inspector') return (
+            <Inspector
+                node={selectedNode}
+                vm={vm}
+                nodes={nodes}
+                sprites={getTargets(vm).filter(target => !target.isStage).map(target => ({id: target.id, name: target.getName()}))}
+                onNodeChange={handleNodeChange}
+                onNodeDelete={handleNodeDelete}
+                onNodeDuplicate={handleNodeDuplicate}
+                onNodeReparent={handleReparent}
+                onSelectNode={setSelectedNodeId}
+            />
+        );
+        if (view === '2d') return (
+            <Canvas2D
+                selectedNodeId={selectedNodeId}
+                vm={vm}
+                onAfterDrag={triggerResize}
+                onCreateNode={handleAddNode}
+                onMoveNode={handleNodeMove}
+                onSelectNode={setSelectedNodeId}
+            />
+        );
+        if (view === '3d') {
+            const target = editingIs3D ? editing : sprites.find(item => is3DTarget(item));
+            return target ? <FloorWarpModeler key={target.id} targetId={target.id} vm={vm} /> : <Empty3DWorkspace vm={vm} />;
+        }
+        if (view === 'anim') return <AnimationTimeline key={`vs-window-anim-${id}`} targetId={editingId || ''} vm={vm} />;
+        return null;
     };
     const activityIds = ['canvas', 'modeler', 'anim', 'code2d', 'vcs', 'stage', 'store'];
 
@@ -840,6 +921,14 @@ const VSCodeShell = props => {
                                 onClick={() => setCommandOpen(true)}
                             ><TopbarIcon name="command" /></button>
                             <button
+                                className={classNames(styles.shellToolBtn, workspace.length > 0 && styles.shellToolBtnActive)}
+                                title="多窗口工作台：舞台、代码、检查器、2D、3D、动画自由组合"
+                                type="button"
+                                onClick={() => setWorkspace(prev => prev.length ? [] : [
+                                    {id: 'vs-stage-window', view: 'stage'}, {id: 'vs-code-window', view: 'code'}
+                                ])}
+                            ><TopbarIcon name="command" /></button>
+                            <button
                                 className={styles.shellToolBtn}
                                 title="键盘快捷键速查（F1）"
                                 type="button"
@@ -928,7 +1017,7 @@ const VSCodeShell = props => {
                                         />
                                     </div>
                                 ) : (
-                                    <Modeler3DLanding vm={vm} />
+                                    <Empty3DWorkspace vm={vm} />
                                 )}
                             </div>
                         ) : null}
@@ -947,7 +1036,7 @@ const VSCodeShell = props => {
                             <div className={styles.subTabBar}>
                                 {codeTabs.map(id => {
                                     const target = targets.find(item => item.id === id);
-                                    const isCurrent = editingId === id;
+                                    const isCurrent = codeFocusId === id;
                                     return (
                                         <button
                                             className={classNames(styles.subTab, isCurrent && styles.subTabActive)}
@@ -1017,19 +1106,7 @@ const VSCodeShell = props => {
                                 >＋</button>
                             </div>
                             <div className={styles.vsCodeBody}>
-                                <div className={styles.blocksHost} style={{display: isCodeView ? 'block' : 'none'}}>
-                                    <Blocks
-                                        focusCategory={focusCategory}
-                                        canUseCloud={canUseCloud}
-                                        grow={1}
-                                        isVisible={isCodeView}
-                                        options={{media: `${basePath}static/${theme.getBlocksMediaFolder()}/`}}
-                                        stageSize="large"
-                                        onOpenCustomExtensionModal={onOpenCustomExtensionModal}
-                                        theme={theme}
-                                        vm={vm}
-                                    />
-                                </div>
+                                {workspaceCode ? <div className={styles.codeHint}>代码已在多窗口工作台中打开</div> : blocksNode}
                             </div>
                         </div>
                         {activeView === 'stage' ? (
@@ -1062,7 +1139,7 @@ const VSCodeShell = props => {
                                             versions.find(item => item.id === stageTabId) ||
                                             versions[versions.length - 1] || null
                                         );
-                                        if (!current) return <StageView mode="fill" vm={vm} />;
+                                        if (!current) return workspaceStage ? <div className={styles.codeHint}>舞台已在多窗口工作台中打开</div> : <StageView mode="fill" vm={vm} />;
                                         return (
                                             <VersionStage
                                                 active
@@ -1073,7 +1150,7 @@ const VSCodeShell = props => {
                                             />
                                         );
                                     })()}
-                                    <div className={styles.stageFullBar}>
+                                    <div className={styles.stageFullBar} data-fw-green-flag="1">
                                         <button
                                             className={styles.stageFullBtn}
                                             title="退出放大（Esc）"
@@ -1146,7 +1223,7 @@ const VSCodeShell = props => {
                                 >⛶</button>
                             </div>
                             <div className={styles.stageDockBody}>
-                                <StageView hud vm={vm} />
+                                {workspaceStage ? <div className={styles.codeHint}>舞台已在多窗口工作台中打开</div> : <StageView hud vm={vm} />}
                             </div>
                         </div>
                     ) : null}
@@ -1216,6 +1293,17 @@ const VSCodeShell = props => {
             ) : null}
             {hubOpen ? (
                 <ExtensionHub vm={vm} onClose={() => setHubOpen(false)} />
+            ) : null}
+            {pluginOpen ? (
+                <PluginSettingsWindow onClose={() => setPluginOpen(false)} />
+            ) : null}
+            {workspace.length ? (
+                <WorkspaceWindows
+                    windows={workspace}
+                    renderView={renderWorkspaceView}
+                    onChange={setWorkspace}
+                    onClose={() => setWorkspace([])}
+                />
             ) : null}
             {ctxMenu.node}
             {renameState ? (

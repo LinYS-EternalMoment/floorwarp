@@ -43,6 +43,14 @@ const PATHS = {
     ),
     switch: (
         <path d="M5 8h8.5L11 5.5M15 12H6.5L9 14.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    ),
+    // 反编译：把积木「拆开还原」的意象（方块 + 向外箭头）
+    decompile: (
+        <React.Fragment>
+            <rect x="4" y="4" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M10 10h6M13.2 7.8 15.5 10l-2.3 2.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            <path d="M5.5 15.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </React.Fragment>
     )
 };
 

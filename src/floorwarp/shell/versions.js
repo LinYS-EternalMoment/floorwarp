@@ -1,5 +1,6 @@
 const STORE_KEY = 'fw.machine.versions.v1';
 const LIMIT = 8;
+let lastCreatedAt = 0;
 
 /**
  * 机器码版本：保存一次就把当前项目编译结果（sb3 JSON）留档，
@@ -23,13 +24,16 @@ const persist = list => {
         window.localStorage.setItem(STORE_KEY, JSON.stringify(list));
         return true;
     } catch (e) {
-        // 超出配额时先砍掉最旧的几个版本再试一次
-        try {
-            window.localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, 3)));
-            return true;
-        } catch (err) {
-            return false;
+        // 超出配额时从最旧的版本开始逐个丢弃，尽量保住最新的几个
+        for (let drop = list.length - 1; drop >= 1; drop--) {
+            try {
+                window.localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(list.length - drop)));
+                return true;
+            } catch (err) {
+                // 还是放不下，继续丢
+            }
         }
+        return false;
     }
 };
 
@@ -57,11 +61,13 @@ export const saveVersion = (vm, options = {}) => {
     if (list.length && list[list.length - 1].json === json && !options.force) {
         return {list, version: list[list.length - 1], duplicate: true};
     }
+    const createdAt = Math.max(Date.now(), lastCreatedAt + 1);
+    lastCreatedAt = createdAt;
     const version = {
-        id: `v${Date.now().toString(36)}`,
+        id: `v${createdAt.toString(36)}`,
         name: options.name || nextVersionName(list),
         time: stamp(),
-        createdAt: Date.now(),
+        createdAt,
         size: json.length,
         json
     };

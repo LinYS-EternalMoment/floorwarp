@@ -4,6 +4,7 @@ import VM from 'scratch-vm';
 
 import UnifiedExtensionLibrary from './unified-extension-library.jsx';
 import DraggableWindow from './draggable-window.jsx';
+import styles from './shell.css';
 
 /**
  * 扩展中心弹窗：与「扩展库」完全共用同一套统一扩展库 UI。
@@ -11,7 +12,7 @@ import DraggableWindow from './draggable-window.jsx';
  */
 const ExtensionHub = ({vm, onClose}) => (
     <DraggableWindow title="统一扩展库" width={920} height={700} onClose={onClose}>
-        <UnifiedExtensionLibrary vm={vm} onClose={onClose} />
+        <UnifiedExtensionLibrary vm={vm} onClose={onClose} className={styles.uelEmbedded} />
     </DraggableWindow>
 );
 

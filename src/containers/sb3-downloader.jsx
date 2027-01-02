@@ -97,6 +97,17 @@ class SB3Downloader extends React.Component {
             this.props.onSaveFinished();
         }
     }
+    /** 项目改名后不再沿用旧的保存路径，否则文件名永远停留在第一次保存时的名字 */
+    resolvedDesktopPath () {
+        const saved = this.desktopPath;
+        if (!saved) return undefined;
+        const base = String(saved).split(/[\\/]/).pop() || '';
+        if (base !== `${this.projectName()}.sb3`) {
+            this.desktopPath = null;
+            return undefined;
+        }
+        return saved;
+    }
     downloadProject () {
         if (!this.props.canSaveProject) {
             return;
@@ -109,7 +120,7 @@ class SB3Downloader extends React.Component {
                 .then(bytes => bridge.save({
                     name: this.projectName(),
                     bytes,
-                    path: this.desktopPath || undefined
+                    path: this.resolvedDesktopPath()
                 }))
                 .then(res => {
                     if (!res || !res.ok) throw new Error((res && res.error) || '保存项目失败');
@@ -175,13 +186,14 @@ class SB3Downloader extends React.Component {
     }
     async saveToLastFile () {
         const bridge = desktopProjects();
-        if (bridge && typeof bridge.save === 'function' && this.desktopPath) {
+        const lastPath = this.resolvedDesktopPath();
+        if (bridge && typeof bridge.save === 'function' && lastPath) {
             try {
                 this.startedSaving();
                 const bytes = await projectBytes(await this.props.saveProjectSb3());
                 const res = await bridge.save({
                     name: this.projectName(),
-                    path: this.desktopPath,
+                    path: lastPath,
                     bytes
                 });
                 if (!res || !res.ok) throw new Error((res && res.error) || '保存失败');
@@ -193,6 +205,10 @@ class SB3Downloader extends React.Component {
             }
             return;
         }
+        if (!this.props.fileHandle) {
+            // 改名后没有可复用的旧路径：走「另存为」挑一个新文件
+            return this.saveAsNew();
+        }
         try {
             await this.saveToHandle(this.props.fileHandle);
         } catch (e) {
@@ -200,7 +216,7 @@ class SB3Downloader extends React.Component {
         }
     }
     saveToLastFileOrNew () {
-        if ((desktopProjects() && this.desktopPath) || this.props.fileHandle) {
+        if ((desktopProjects() && this.resolvedDesktopPath()) || this.props.fileHandle) {
             return this.saveToLastFile();
         }
         return this.saveAsNew();

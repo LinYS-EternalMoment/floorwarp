@@ -11,7 +11,7 @@ const WorkspaceWindows = ({renderView, windows, onChange, onClose}) => {
     const add = () => {
         if (windows.length >= 6) return;
         const used = windows.map(w => w.view);
-        const view = Object.keys(LABELS).find(id => id !== 'code' || !used.includes(id)) || 'inspector';
+        const view = Object.keys(LABELS).find(id => !used.includes(id)) || 'inspector';
         onChange([...windows, {id: Date.now(), view}]);
     };
     return (
@@ -36,8 +36,8 @@ const WorkspaceWindows = ({renderView, windows, onChange, onClose}) => {
                                 key={view}
                                 type="button"
                                 className={item.view === view ? styles.active : ''}
-                                disabled={view === 'code' && windows.some(w => w.id !== item.id && w.view === 'code')}
-                                title={view === 'code' ? '积木编辑器同一时间只在一个窗口中显示' : `切换到${LABELS[view]}`}
+                                disabled={(view === 'code' || view === 'stage') && windows.some(w => w.id !== item.id && w.view === view)}
+                                title={view === 'code' || view === 'stage' ? `${LABELS[view]}同一时间只在一个窗口中显示` : `切换到${LABELS[view]}`}
                                 onClick={() => update(item.id, {view})}
                             >{LABELS[view]}</button>
                         ))}</div>

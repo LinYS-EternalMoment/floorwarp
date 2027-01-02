@@ -12,6 +12,27 @@ export const releaseAssetUrl = (version, fileName) => (
 
 export const RELEASE_HISTORY = [
     {
+        version: '1.2.0',
+        title: 'Bug 修复集中版：插件中心、主题适配与体验打磨',
+        date: '2027-01-02',
+        notes: [
+            '插件与扩展正式分家：顶栏「插件」打开内嵌的 TurboWarp 插件中心（可拖动窗口，数百个官方插件直接用），「扩展」仍是统一扩展库。',
+            '修复导入扩展后积木区糊成一坨 / 切换模式代码区空白的问题（扩展菜单数据结构兼容性）。',
+            '修复统一扩展库在可拖动窗口里内容逃逸、出现一空一实两个窗口的问题。',
+            '右键菜单回归本意：积木区只弹 TurboWarp 原生菜单，编译运行菜单只在绿旗与运行工具栏触发。',
+            'Sonar 全面跟随深浅色主题；429 限流自动重试并降级备用模型。',
+            '舞台放大会话中分辨率跟随窗口，放大不再模糊；反编译按钮加上图标。',
+            '代码区默认带「舞台」标签页，舞台也能写积木；项目改名后保存到电脑的文件名跟随新名字。',
+            '快捷键速查（F1）与设置中心快捷键栏目共用同一份命令表数据。',
+            '三模式多窗口工作台、五个实用扩展（Prism 数据 / JS 沙箱 / 文件读写 / XML / Unite）与连续保存版本修复一并收入本版。'
+        ].join('\n'),
+        assets: [
+            {name: 'FloorWarp-1.2.0.exe', label: '便携版 exe', url: releaseAssetUrl('1.2.0', 'FloorWarp-1.2.0.exe')},
+            {name: 'FloorWarp-Setup-1.2.0.exe', label: '安装版 exe', url: releaseAssetUrl('1.2.0', 'FloorWarp-Setup-1.2.0.exe')}
+        ],
+        htmlUrl: `${GH_RELEASES}/tag/v1.2.0`
+    },
+    {
         version: '1.1.6',
         title: 'Godot 空场景、Water 与通用多窗口',
         date: '2027-01-02',

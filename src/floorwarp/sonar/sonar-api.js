@@ -74,9 +74,15 @@ const postJson = async (url, headers, body, timeoutMs) => {
 /** 单次请求最多等这么久，超时自动结束，不会一直“正在思考” */
 export const REQUEST_TIMEOUT_MS = 45000;
 
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** 429 限流时的备用模型：比默认模型更不容易排队 */
+export const FALLBACK_MODEL = 'glm-4-flash';
+
 /**
  * 发一轮对话。messages: [{role, content}]（不含 system）
- * 返回 {ok, content, error}
+ * 429 时自动重试两次，仍限流且当前模型不是备用模型时自动降级到 FALLBACK_MODEL 再试一次。
+ * 返回 {ok, content, error, fallbackModel?}
  */
 export const chat = async (config, messages) => {
     if (!isConfigured(config)) return {ok: false, error: '还没有配置 API 密钥和 API 网址'};
@@ -86,51 +92,69 @@ export const chat = async (config, messages) => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`
     };
-    const body = JSON.stringify({
-        model: String(config.model || DEFAULT_CONFIG.model).trim() || DEFAULT_CONFIG.model,
-        messages,
-        temperature: 0.1,
-        max_tokens: 4096,
-        stream: false
-    });
-    const res = await postJson(url, headers, body, REQUEST_TIMEOUT_MS);
-    if (!res) return {ok: false, error: '没有收到响应'};
-    if (!res.ok) {
-        const netErr = String(res.error || '');
-        if (res.status === 0 && /超时|timeout|timed out/i.test(netErr)) {
-            return {ok: false, error: `等了 ${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒没有回应，已自动停止。可以点「重试」，或换个更快的模型（如 glm-4-flash）`};
-        }
-        let detail = netErr;
-        if (!detail && res.text) {
-            try {
-                const j = JSON.parse(res.text);
-                detail = (j.error && (j.error.message || j.error.code)) || j.message || res.text.slice(0, 300);
-            } catch (e) {
-                detail = res.text.slice(0, 300);
+    const preferredModel = String(config.model || DEFAULT_CONFIG.model).trim() || DEFAULT_CONFIG.model;
+
+    // 依次尝试：首选模型（429 自动重试 2 次）→ 备用模型
+    const attempts = [preferredModel, preferredModel, preferredModel];
+    if (preferredModel !== FALLBACK_MODEL) attempts.push(FALLBACK_MODEL);
+    let lastError = '';
+    for (let i = 0; i < attempts.length; i++) {
+        const model = attempts[i];
+        const isFallbackAttempt = model !== preferredModel;
+        // 429 重试前退避，避免连续打在限流窗口上
+        if (i === 1) await sleep(1200);
+        if (i === 2) await sleep(2500);
+        if (i === 3) await sleep(1200);
+        const body = JSON.stringify({
+            model,
+            messages,
+            temperature: 0.1,
+            max_tokens: 4096,
+            stream: false
+        });
+        const res = await postJson(url, headers, body, REQUEST_TIMEOUT_MS);
+        if (!res) return {ok: false, error: '没有收到响应'};
+        if (!res.ok) {
+            const netErr = String(res.error || '');
+            if (res.status === 0 && /超时|timeout|timed out/i.test(netErr)) {
+                return {ok: false, error: `等了 ${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒没有回应，已自动停止。可以点「重试」，或换个更快的模型（如 glm-4-flash）`};
             }
-        }
-        if (res.status === 401) detail = `API 密钥不对或没有权限（401）${detail ? `：${detail}` : ''}`;
-        else if (res.status === 404) detail = `API 网址不对（404），检查一下网址和模型名${detail ? `：${detail}` : ''}`;
-        else if (res.status === 429) detail = `模型当前访问量过大或额度已用完（429），稍后再试或换一个模型（如 glm-4-flash）${detail ? `：${detail}` : ''}`;
-        else if (res.status === 400) detail = `请求被拒绝（400），检查一下模型名是否正确${detail ? `：${detail}` : ''}`;
-        return {ok: false, error: detail || `请求失败（${res.status || '无响应'}）`};
-    }
-    try {
-        const data = JSON.parse(res.text);
-        const choice = data.choices && data.choices[0];
-        const content = choice && choice.message && choice.message.content;
-        const pick = value => {
-            if (isMockDebugReply(value)) {
-                return {ok: false, error: '收到的是测试用的模拟回复，不是模型的真实回答。请到 API 设置里确认接口网址和模型名后重试。'};
+            let detail = netErr;
+            if (!detail && res.text) {
+                try {
+                    const j = JSON.parse(res.text);
+                    detail = (j.error && (j.error.message || j.error.code)) || j.message || res.text.slice(0, 300);
+                } catch (e) {
+                    detail = res.text.slice(0, 300);
+                }
             }
-            return {ok: true, content: value};
-        };
-        if (typeof content === 'string') return pick(content);
-        if (Array.isArray(content)) {
-            return pick(content.map(part => (part && part.text) || '').join(''));
+            if (res.status === 429) {
+                lastError = `模型 ${model} 当前访问量过大或额度已用完（429）${detail ? `：${detail}` : ''}`;
+                continue; // 换时段 / 换备用模型继续
+            }
+            if (res.status === 401) detail = `API 密钥不对或没有权限（401）${detail ? `：${detail}` : ''}`;
+            else if (res.status === 404) detail = `API 网址不对（404），检查一下网址和模型名${detail ? `：${detail}` : ''}`;
+            else if (res.status === 400) detail = `请求被拒绝（400），检查一下模型名是否正确${detail ? `：${detail}` : ''}`;
+            return {ok: false, error: detail || `请求失败（${res.status || '无响应'}）`};
         }
-        return {ok: false, error: '接口返回的格式看不懂：没有 choices[0].message.content'};
-    } catch (e) {
-        return {ok: false, error: `接口返回的不是 JSON：${res.text.slice(0, 200)}`};
+        try {
+            const data = JSON.parse(res.text);
+            const choice = data.choices && data.choices[0];
+            const content = choice && choice.message && choice.message.content;
+            const pick = value => {
+                if (isMockDebugReply(value)) {
+                    return {ok: false, error: '收到的是测试用的模拟回复，不是模型的真实回答。请到 API 设置里确认接口网址和模型名后重试。'};
+                }
+                return {ok: true, content: value, fallbackModel: isFallbackAttempt ? FALLBACK_MODEL : undefined};
+            };
+            if (typeof content === 'string') return pick(content);
+            if (Array.isArray(content)) {
+                return pick(content.map(part => (part && part.text) || '').join(''));
+            }
+            return {ok: false, error: '接口返回的格式看不懂：没有 choices[0].message.content'};
+        } catch (e) {
+            return {ok: false, error: `接口返回的不是 JSON：${res.text.slice(0, 200)}`};
+        }
     }
+    return {ok: false, error: lastError || '请求失败'};
 };

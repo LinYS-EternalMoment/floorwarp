@@ -9,7 +9,15 @@ export const createExtension = spec => {
     if (!spec || !spec.id || !Array.isArray(spec.blocks)) {
         throw new Error('Invalid 3D extension spec');
     }
-    const menus = Object.assign({}, onOffMenu, spec.menus || {});
+    // 兼容两种菜单写法：menu('x', ...) 返回 {x:{...}}，
+    // 若被再包一层 {x: menu('x', ...)} 会变成双层嵌套导致积木区崩溃，这里统一规范化
+    const normMenus = {};
+    for (const [menuKey, menuVal] of Object.entries(spec.menus || {})) {
+        const nested = menuVal && typeof menuVal === 'object' && !Array.isArray(menuVal.items)
+            && menuVal[menuKey] && typeof menuVal[menuKey] === 'object' && Array.isArray(menuVal[menuKey].items);
+        normMenus[menuKey] = nested ? menuVal[menuKey] : menuVal;
+    }
+    const menus = Object.assign({}, onOffMenu, normMenus);
     const iconURI = makeIcon(spec.color || '#855cd6', spec.glyph || '3D');
 
     class Generated3DExtension {

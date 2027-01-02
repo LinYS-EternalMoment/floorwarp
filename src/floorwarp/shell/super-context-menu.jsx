@@ -110,10 +110,21 @@ const SuperContextMenu = ({vm}) => {
     }, [refresh]);
 
     React.useEffect(() => {
-        const onCapture = event => {
-            const node = event.target;
-            if (isNativeMenuZone(node)) return;
+        const shouldOpen = node => {
+            if (isNativeMenuZone(node)) return false;
             const context = classifyContext(node, vm);
+            // 无特定内容的普通区域：不弹超级菜单，放行原生（浏览器/Electron 默认无菜单）
+            if (context.zone === 'global') {
+                const selection = typeof window !== 'undefined' && window.getSelection
+                    ? String(window.getSelection().toString() || '').trim()
+                    : '';
+                if (!selection) return false;
+            }
+            return context;
+        };
+        const onCapture = event => {
+            const context = shouldOpen(event.target);
+            if (!context) return;
             // 在 document 捕获阶段统一接管，避免 React 旧菜单先生成后再重复叠加。
             event.preventDefault();
             event.stopPropagation();
@@ -121,9 +132,9 @@ const SuperContextMenu = ({vm}) => {
         };
         const onBubble = event => {
             if (event.defaultPrevented || event.__fwLegacyContextMenu) return;
-            if (isNativeMenuZone(event.target)) return;
+            const context = shouldOpen(event.target);
+            if (!context) return;
             if (menuRef.current && menuRef.current.contains(event.target)) return;
-            const context = classifyContext(event.target, vm);
             event.preventDefault();
             event.stopPropagation();
             openAt(event.clientX, event.clientY, context);

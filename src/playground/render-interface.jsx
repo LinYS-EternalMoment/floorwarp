@@ -49,7 +49,12 @@ import styles from './interface.css';
 const isInvalidEmbed = window.parent !== window;
 
 const handleClickAddonSettings = addonId => {
-    // FloorWarp: open the built-in extension hub instead of the TurboWarp addons web page
+    // FloorWarp：顶栏「插件」打开内置插件中心（TurboWarp addons，不新增积木）
+    if (window.__fwPluginsAvailable) {
+        window.dispatchEvent(new CustomEvent('fw:open-plugins', {detail: {addonId}}));
+        return;
+    }
+    // FloorWarp：旧版兜底仍是统一扩展库
     if (window.__fwHubAvailable) {
         window.dispatchEvent(new CustomEvent('fw:open-extension-hub'));
         return;

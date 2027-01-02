@@ -47,6 +47,11 @@ import Fw3DFX from './3d/fx/index.js';
 import Fw3DMath from './3d/math/index.js';
 import Fw3DLighting from './3d/lighting/index.js';
 import Fw3DAnimation from './3d/animation/index.js';
+import JgPrism from './jg_prism/index.js';
+import JgJavascript from './jg_javascript/index.js';
+import JgFiles from './jg_files/index.js';
+import JwXml from './jw_xml/index.js';
+import JwUnite from './jw_unite/index.js';
 import {ensureRuntimeCompat, normalizeExtensionInfo} from './_pmcompat.js';
 import {registerPackExtensions} from './3d-pack/index.js';
 
@@ -104,7 +109,12 @@ const PORTED = [
     ['jgShaders', JgShaders],
     ['shovelColorPicker', ShovelColorPicker],
     ['jgScripts', JgScripts],
-    ['sharkpoolPrinting', SharkPrint]
+    ['sharkpoolPrinting', SharkPrint],
+    ['jgPrism', JgPrism],
+    ['jgJavascript', JgJavascript],
+    ['jgFiles', JgFiles],
+    ['jwXml', JwXml],
+    ['jwUnite', JwUnite]
 ];
 
 /**

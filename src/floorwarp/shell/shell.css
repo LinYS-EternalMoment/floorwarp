@@ -4192,6 +4192,22 @@ select.propInput {
 }
 
 /* 扩展中心 */
+/* 放进 DraggableWindow 的内嵌变体：去掉 fixed 居中，铺满窗口内部 */
+.uelEmbedded {
+    position: static;
+    left: auto;
+    top: auto;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    z-index: auto;
+}
+
 .extHub {
     position: fixed;
     left: 50%;

@@ -9,10 +9,12 @@ import {
     SOUNDS_TAB_INDEX
 } from '../../reducers/editor-tab';
 import FloorWarpModeler from '../modeler/modeler.jsx';
+import Empty3DWorkspace from '../modeler/empty-workspace.jsx';
+import WorkspaceWindows from './workspace-windows.jsx';
+import NativeWorkspaceView from './native-workspace-view.jsx';
 import {isDesktop} from '../desktop.js';
 import {is3DTarget, notify} from '../engine.js';
 import {createNode, getNodes, saveNodes} from '../nodes.js';
-import UpdatePanel from './update-panel.jsx';
 import FileProjectPanel from './file-project-panel.jsx';
 import TopbarIcon from './topbar-icons.jsx';
 import {commitProject} from './git-panel.jsx';
@@ -21,6 +23,7 @@ import {createHistory} from './history.js';
 import {registerSuperMenuHandlers} from '../super-menu/core.js';
 import AnimationTimeline from './animation-timeline.jsx';
 import ExtensionHub from './extension-hub.jsx';
+import PluginSettingsWindow from './plugin-settings-window.jsx';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
 import PerformancePanel from './performance.jsx';
 import {combo, useShortcuts} from './shortcuts.js';
@@ -35,7 +38,6 @@ import WindowControls from './window-controls.jsx';
 import {
     Canvas2D,
     Inspector,
-    Modeler3DLanding,
     NodePalette,
     StageView,
     SceneTree,
@@ -90,7 +92,6 @@ const TurboShell = props => {
     } = props;
 
     const initialLayout = React.useMemo(readLayout, []);
-    const [running, setRunning] = React.useState(false);
     const [workbenchOpen, setWorkbenchOpen] = React.useState(initialLayout.workbenchOpen === true);
     const [workbenchTab, setWorkbenchTab] = React.useState(() => (
         WORKBENCH_TABS.some(item => item.id === initialLayout.workbenchTab) ?
@@ -105,6 +106,9 @@ const TurboShell = props => {
     const [terminalOpen, setTerminalOpen] = React.useState(false);
     const [perfOpen, setPerfOpen] = React.useState(false);
     const [hubOpen, setHubOpen] = React.useState(false);
+    const [pluginOpen, setPluginOpen] = React.useState(false);
+    const [workspace, setWorkspace] = React.useState([]);
+    const nativeRoot = React.useRef(null);
     const [toast, setToast] = React.useState(null);
     const historyRef = React.useRef(null);
     if (!historyRef.current) historyRef.current = createHistory();
@@ -123,11 +127,26 @@ const TurboShell = props => {
         const openHub = () => setHubOpen(true);
         window.__fwHubAvailable = true;
         window.addEventListener('fw:open-extension-hub', openHub);
+        window.__fwPluginsAvailable = true;
+        const openPlugins = () => setPluginOpen(true);
+        window.addEventListener('fw:open-plugins', openPlugins);
         return () => {
             window.__fwHubAvailable = false;
             window.removeEventListener('fw:open-extension-hub', openHub);
+            window.__fwPluginsAvailable = false;
+            window.removeEventListener('fw:open-plugins', openPlugins);
         };
     }, []);
+
+    React.useEffect(() => {
+        const openWorkspace = () => {
+            setWorkbenchOpen(false);
+            if (onActivateTab) onActivateTab(BLOCKS_TAB_INDEX);
+            setWorkspace([{id: 'tw-stage-window', view: 'stage'}, {id: 'tw-code-window', view: 'code'}]);
+        };
+        window.addEventListener('fw:open-workspace', openWorkspace);
+        return () => window.removeEventListener('fw:open-workspace', openWorkspace);
+    }, [onActivateTab]);
 
     React.useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -144,17 +163,6 @@ const TurboShell = props => {
     }, [workbenchOpen, workbenchTab]);
 
     useVmEvents(vm, ['targetsUpdate', 'FLOORWARP_UPDATE', 'PROJECT_RUN_START', 'PROJECT_RUN_STOP']);
-
-    React.useEffect(() => {
-        const onStart = () => setRunning(true);
-        const onStop = () => setRunning(false);
-        vm.on('PROJECT_RUN_START', onStart);
-        vm.on('PROJECT_RUN_STOP', onStop);
-        return () => {
-            vm.off('PROJECT_RUN_START', onStart);
-            vm.off('PROJECT_RUN_STOP', onStop);
-        };
-    }, [vm]);
 
     // 工作台打开 / 切换标签 / 关闭时，让舞台与画布重新量一次尺寸
     React.useEffect(() => {
@@ -339,7 +347,7 @@ const TurboShell = props => {
     // 浏览器会在移除 DOM 的先后顺序上打架（removeChild 报错），先关再切最稳。
     const leaveMode = () => {
         const hadOverlay = workbenchOpen || paletteOpen || commandOpen || helpOpen || terminalOpen ||
-            perfOpen || hubOpen;
+            perfOpen || hubOpen || workspace.length > 0;
         if (!hadOverlay) {
             onSwitchMode();
             return;
@@ -418,6 +426,38 @@ const TurboShell = props => {
         }
     };
 
+    const renderWorkspaceView = (view, id) => {
+        if (view === 'code' || view === 'stage') return <NativeWorkspaceView kind={view} sourceRef={nativeRoot} />;
+        if (view === 'inspector') return (
+            <Inspector
+                node={selectedNode}
+                vm={vm}
+                nodes={nodes}
+                sprites={getTargets(vm).filter(target => !target.isStage).map(target => ({id: target.id, name: target.getName()}))}
+                onNodeChange={handleNodeChange}
+                onNodeDelete={handleNodeDelete}
+                onNodeDuplicate={handleNodeDuplicate}
+                onSelectNode={setSelectedNodeId}
+            />
+        );
+        if (view === '2d') return (
+            <Canvas2D
+                selectedNodeId={selectedNodeId}
+                vm={vm}
+                onAfterDrag={() => window.dispatchEvent(new Event('resize'))}
+                onCreateNode={handleAddNode}
+                onMoveNode={handleNodeMove}
+                onSelectNode={setSelectedNodeId}
+            />
+        );
+        if (view === '3d') {
+            const target = editingIs3D ? editing : getTargets(vm).find(item => !item.isStage && is3DTarget(item));
+            return target ? <FloorWarpModeler key={target.id} targetId={target.id} vm={vm} /> : <Empty3DWorkspace vm={vm} />;
+        }
+        if (view === 'anim') return <AnimationTimeline key={`tw-window-anim-${id}`} targetId={editing ? editing.id : ''} vm={vm} />;
+        return null;
+    };
+
     const commands = [
         {id: 'run', group: '运行', title: '运行项目', combo: [combo('space'), combo('f5')], run: handleRun, allowInModeler: true},
         {id: 'exporthtml', group: '版本控制', title: '导出单文件 HTML 作品（可分享）', run: () => handleExportHtml(), allowInInput: true},
@@ -463,6 +503,13 @@ const TurboShell = props => {
         {id: 'hub', group: '全局', title: '扩展中心（内置扩展合集）', combo: combo('e', {ctrl: true}), run: () => setHubOpen(true), allowInInput: true},
         {id: 'mode', group: '全局', title: '切换界面模式（返回选择页）', run: leaveMode}
     ];
+    // 注册给设置中心的快捷键栏目（与 F1 速查共用同一份命令表）
+    React.useEffect(() => {
+        window.__fwCommands = commands;
+        return () => {
+            if (window.__fwCommands === commands) window.__fwCommands = null;
+        };
+    }, [commands]);
     useShortcuts(commands);
 
     const renderWorkbench = () => {
@@ -536,7 +583,7 @@ const TurboShell = props => {
                                 />
                             </div>
                         ) : (
-                            <Modeler3DLanding vm={vm} />
+                            <Empty3DWorkspace vm={vm} />
                         )}
                     </div>
                 </div>
@@ -679,6 +726,18 @@ const TurboShell = props => {
                         onClick={() => setWorkbenchOpen(open => !open)}
                     ><TopbarIcon name="extensions" /></button>
                     <button
+                        className={classNames(styles.shellToolBtn, workspace.length > 0 && styles.shellToolBtnActive)}
+                        title="多窗口工作台：原版舞台、代码与其他视图自由组合"
+                        type="button"
+                        onClick={() => {
+                            setWorkbenchOpen(false);
+                            if (onActivateTab) onActivateTab(BLOCKS_TAB_INDEX);
+                            setWorkspace(prev => prev.length ? [] : [
+                                {id: 'tw-stage-window', view: 'stage'}, {id: 'tw-code-window', view: 'code'}
+                            ]);
+                        }}
+                    ><TopbarIcon name="command" /></button>
+                    <button
                         className={styles.shellToolBtn}
                         title="命令面板（Ctrl+K）"
                         type="button"
@@ -716,7 +775,7 @@ const TurboShell = props => {
                     ><TopbarIcon name="switch" /></button>
                 </div>
             </div>
-            <div className={styles.twContent}>{children}</div>
+            <div className={styles.twContent} ref={nativeRoot}>{children}</div>
             {workbenchOpen ? (
                 <div className={styles.wbBackdrop} onPointerDown={() => setWorkbenchOpen(false)}>
                     <div className={styles.wbPanel} onPointerDown={event => event.stopPropagation()}>
@@ -790,6 +849,17 @@ const TurboShell = props => {
             ) : null}
             {hubOpen ? (
                 <ExtensionHub vm={vm} onClose={() => setHubOpen(false)} />
+            ) : null}
+            {pluginOpen ? (
+                <PluginSettingsWindow onClose={() => setPluginOpen(false)} />
+            ) : null}
+            {workspace.length ? (
+                <WorkspaceWindows
+                    windows={workspace}
+                    renderView={renderWorkspaceView}
+                    onChange={setWorkspace}
+                    onClose={() => setWorkspace([])}
+                />
             ) : null}
             <Toast toast={toast} />
         </div>

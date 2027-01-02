@@ -1082,7 +1082,7 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
                 guardTimer = window.setTimeout(() => resolve({
                     ok: false,
                     error: `等了 ${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒没有回应，已自动停止。可以点「重试」，或换个更快的模型（如 glm-4-flash）`
-                }), REQUEST_TIMEOUT_MS + 1500);
+                }), REQUEST_TIMEOUT_MS * 4 + 10000);
             });
             res = await Promise.race([chat(config, payload), timeoutRes]);
         } catch (e) {
@@ -1092,7 +1092,10 @@ export const SonarChat = ({variant = 'popup', vm, onClose}) => {
         if (runSeq.current !== run) return;
         setBusy(false);
         if (res && res.ok) {
-            appendMessage(id, {role: 'assistant', content: res.content});
+            const note = res.fallbackModel
+                ? `\u3010\u63d0\u793a\u3011\u9996\u9009\u6a21\u578b\u9650\u6d41\uff0c\u5df2\u81ea\u52a8\u6539\u7528\u5907\u7528\u6a21\u578b ${res.fallbackModel} \u56de\u7b54\u3002\n\n`
+                : '';
+            appendMessage(id, {role: 'assistant', content: note + res.content});
         } else {
             appendMessage(id, {role: 'assistant', content: '', error: (res && res.error) || '请求失败'});
         }

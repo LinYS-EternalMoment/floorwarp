@@ -20,6 +20,7 @@ import {PromptDialog, useContextMenu} from './context-menu.jsx';
 import {registerSuperMenuHandlers} from '../super-menu/core.js';
 import {createHistory} from './history.js';
 import ExtensionHub from './extension-hub.jsx';
+import PluginSettingsWindow from './plugin-settings-window.jsx';
 import AnimationTimeline from './animation-timeline.jsx';
 import {getSetting} from './settings.js';
 import {CommandPalette, ShortcutHelp, Toast} from './overlays.jsx';
@@ -186,6 +187,7 @@ const GodotShell = props => {
     const [terminalOpen, setTerminalOpen] = React.useState(false);
     const [perfOpen, setPerfOpen] = React.useState(false);
     const [hubOpen, setHubOpen] = React.useState(false);
+    const [pluginOpen, setPluginOpen] = React.useState(false);
     const [waterOpen, setWaterOpen] = React.useState(false);
     const [workspace, setWorkspace] = React.useState([]);
     const [toast, setToast] = React.useState(null);
@@ -245,9 +247,14 @@ const GodotShell = props => {
         window.addEventListener('fw:open-workspace', openWorkspace);
         window.__fwHubAvailable = true;
         window.addEventListener('fw:open-extension-hub', openHub);
+        window.__fwPluginsAvailable = true;
+        const openPlugins = () => setPluginOpen(true);
+        window.addEventListener('fw:open-plugins', openPlugins);
         return () => {
             window.__fwHubAvailable = false;
             window.removeEventListener('fw:open-extension-hub', openHub);
+            window.__fwPluginsAvailable = false;
+            window.removeEventListener('fw:open-plugins', openPlugins);
             window.removeEventListener('fw:open-workspace', openWorkspace);
         };
     }, []);
@@ -310,10 +317,16 @@ const GodotShell = props => {
     const nodes = getNodes(vm);
 
     // 代码区像 VS Code 一样：打开过的角色各自留一个标签，关掉只是收起，不动角色
+    // 舞台也有自己的代码，默认打开舞台标签（与 Scratch 原版一致）
+    const codeFocusId = editing ? editing.id : '';
     React.useEffect(() => {
-        if (!editingId) return;
-        setOpenCodeTabs(list => (list.includes(editingId) ? list : [...list, editingId].slice(-12)));
-    }, [editingId]);
+        const stage = getTargets(vm).find(target => target.isStage);
+        if (stage) setOpenCodeTabs(list => (list.includes(stage.id) ? list : [stage.id, ...list]));
+    }, [vm]);
+    React.useEffect(() => {
+        if (!codeFocusId) return;
+        setOpenCodeTabs(list => (list.includes(codeFocusId) ? list : [...list, codeFocusId].slice(-12)));
+    }, [codeFocusId]);
     const selectedNode = selectedNodeId ? (nodes.find(node => node.id === selectedNodeId) || null) : null;
 
     const commitNodes = (next, options = {}) => {
@@ -548,6 +561,13 @@ const GodotShell = props => {
         {id: 'hub', group: '全局', title: '扩展中心（内置扩展合集）', combo: combo('e', {ctrl: true}), run: () => setHubOpen(true), allowInInput: true},
         {id: 'mode', group: '全局', title: '切换界面模式（返回选择页）', run: leaveMode}
     ];
+    // 注册给设置中心的快捷键栏目（与 F1 速查共用同一份命令表）
+    React.useEffect(() => {
+        window.__fwCommands = commands;
+        return () => {
+            if (window.__fwCommands === commands) window.__fwCommands = null;
+        };
+    }, [commands]);
     useShortcuts(commands);
 
     const startBottomDrag = event => {
@@ -636,7 +656,7 @@ const GodotShell = props => {
             return;
         }
         setOpenCodeTabs(next);
-        if (id === editingId) selectTarget(next[next.length - 1]);
+        if (id === codeFocusId) selectTarget(next[next.length - 1]);
     };
 
     const handleSaveMachine = () => {        try {
@@ -1072,7 +1092,7 @@ const GodotShell = props => {
                         ) : (
                             <StageView mode="fill" vm={vm} />
                         )}
-                        <div className={styles.stageFullBar}>
+                        <div className={styles.stageFullBar} data-fw-green-flag="1">
                             <button
                                 className={styles.stageFullBtn}
                                 title="退出放大（Esc）"
@@ -1097,7 +1117,7 @@ const GodotShell = props => {
                                 title="Water 反编译工具：传统 / WT"
                                 type="button"
                                 onClick={() => setWaterOpen(true)}
-                            >反编译</button>
+                            ><TopbarIcon name="decompile" /></button>
                             <button
                                 className={styles.stageFullBtn}
                                 title="保存机器码（新建版本标签）"
@@ -1149,7 +1169,7 @@ const GodotShell = props => {
     const codeTabs = openCodeTabs
         .map(id => targets.find(target => target.id === id))
         .filter(Boolean)
-        .sort((a, b) => (a.id === editingId ? -1 : b.id === editingId ? 1 : 0));
+        .sort((a, b) => (a.id === codeFocusId ? -1 : b.id === codeFocusId ? 1 : 0));
 
     const renderWorkspaceView = (view, id) => {
         if (view === 'code') return blocksNode;
@@ -1332,7 +1352,7 @@ const GodotShell = props => {
                                         <button
                                             className={classNames(
                                                 styles.subTab,
-                                                target.id === editingId && styles.subTabActive
+                                                target.id === codeFocusId && styles.subTabActive
                                             )}
                                             key={target.id}
                                             title={target.getName()}
@@ -1422,7 +1442,7 @@ const GodotShell = props => {
                                     <button
                                         className={classNames(
                                             styles.subTab,
-                                            target.id === editingId && styles.subTabActive
+                                            target.id === codeFocusId && styles.subTabActive
                                         )}
                                         key={target.id}
                                         title={target.getName()}
@@ -1480,7 +1500,7 @@ const GodotShell = props => {
                                     title="Water 反编译工具"
                                     type="button"
                                     onClick={() => setWaterOpen(true)}
-                                >反编译</button>
+                                ><TopbarIcon name="decompile" /></button>
                                 <button
                                     className={styles.dockBtn}
                                     title="放大舞台（占满整个界面）"
@@ -1595,6 +1615,9 @@ const GodotShell = props => {
             ) : null}
             {hubOpen ? (
                 <ExtensionHub vm={vm} onClose={() => setHubOpen(false)} />
+            ) : null}
+            {pluginOpen ? (
+                <PluginSettingsWindow onClose={() => setPluginOpen(false)} />
             ) : null}
             {workspace.length ? (
                 <WorkspaceWindows

@@ -244,7 +244,7 @@ const FileProjectPanel = ({vm, onAskSonar}) => {
             const lang = String(data.lang || '').trim().toLowerCase();
             const requestId = data.requestId || '';
             let ok = true;
-            let message = '';
+            let message;
             try {
                 if (lang === 'dofloor' || lang === 'do-floor' || lang === '积木') {
                     if (!vm || !vm.editingTarget) throw new Error('编辑器里还没有可写入的角色');
@@ -306,9 +306,9 @@ const FileProjectPanel = ({vm, onAskSonar}) => {
         const q = query.trim().toLowerCase();
         if (!q) return projects;
         return projects.filter(item => (
-            item.name.toLowerCase().includes(q) ||
+            String((item && item.name) || '').toLowerCase().includes(q) ||
             String(item.version || '').toLowerCase().includes(q) ||
-            (item.tags || []).some(tag => tag.toLowerCase().includes(q))
+            (item.tags || []).some(tag => String(tag || '').toLowerCase().includes(q))
         ));
     }, [projects, query]);
 
@@ -319,8 +319,9 @@ const FileProjectPanel = ({vm, onAskSonar}) => {
             buckets.get(key).push(item);
         };
         filtered.forEach(item => {
-            if (groupBy === 'time') push(timeBucket(item.updatedAt), item);
-            else if (groupBy === 'size') push(sizeBucket(item.size), item);
+            if (!item || !item.path) return;
+            if (groupBy === 'time') push(timeBucket(item.updatedAt || 0), item);
+            else if (groupBy === 'size') push(sizeBucket(item.size || 0), item);
             else if (groupBy === 'version') push(`版本 ${item.version || '1.0'}`, item);
             else {
                 const tags = item.tags || [];
@@ -331,7 +332,7 @@ const FileProjectPanel = ({vm, onAskSonar}) => {
         return Array.from(buckets.entries())
             .map(([key, items]) => ({
                 key,
-                items: items.slice().sort((a, b) => b.updatedAt - a.updatedAt),
+                items: items.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
                 order: groupOrder(groupBy, groupBy === 'version' ? String(key).replace(/^版本\s*/, '') : key)
             }))
             .sort((a, b) => {
@@ -991,4 +992,40 @@ FileProjectPanel.propTypes = {
     onAskSonar: PropTypes.func
 };
 
-export default FileProjectPanel;
+/** 项目库面板的错误边界：任何渲染异常只影响这一块，不再拖垮整个编辑器 */
+class FileProjectPanelBoundary extends React.Component {
+    constructor (props) {
+        super(props);
+        this.state = {error: null};
+    }
+    static getDerivedStateFromError (error) {
+        return {error};
+    }
+    componentDidCatch (error, info) {
+        try {
+            window.console.error('[FileProjectPanel]', error, info && info.componentStack);
+        } catch (e) {
+            // ignore
+        }
+    }
+    render () {
+        if (this.state.error) {
+            return (
+                <div className={styles.pmPane}>
+                    <div className={styles.pmEmpty}>
+                        <div className={styles.pmEmptyTitle}>项目管理页暂时打不开</div>
+                        <div className={styles.pmEmptyText}>
+                            {String((this.state.error && this.state.error.message) || this.state.error)}
+                            <br />
+                            重试仍然失败的话，可以检查项目库文件夹（通常在 文档/FloorWarp 项目库）里是否有损坏的项目文件。
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+        return <FileProjectPanel {...this.props} />;
+    }
+}
+FileProjectPanelBoundary.propTypes = FileProjectPanel.propTypes;
+
+export default FileProjectPanelBoundary;

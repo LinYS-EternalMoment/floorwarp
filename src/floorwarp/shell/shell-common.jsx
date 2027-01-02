@@ -595,6 +595,11 @@ export class StageView extends React.Component {
         this.redraw();
         this.redrawTimer = setTimeout(() => this.redraw(), 120);
     }
+    componentDidUpdate (prevProps) {
+        if (prevProps.mode !== this.props.mode) {
+            this.measure();
+        }
+    }
     redraw () {
         const {vm} = this.props;
         if (!vm || !vm.runtime) return;
@@ -661,6 +666,24 @@ export class StageView extends React.Component {
             boxHeight !== this.state.boxHeight ||
             boxWidth !== this.state.boxWidth) {
             this.setState({scale: nextScale, boxWidth, boxHeight});
+        }
+        // CSS transform 放大后 Stage 组件不会重新渲染，renderer 背衬分辨率仍是挂载时的旧值，
+        // 舞台放大看就会糊。这里主动把分辨率同步到当前显示尺寸（renderer.resize 内部乘 dpr）。
+        this.syncRendererResolution(nextScale);
+    }
+    /** 让 WebGL 背衬分辨率匹配当前视觉尺寸，放大后保持清晰 */
+    syncRendererResolution (scale) {
+        const vm = this.props.vm;
+        const renderer = vm && vm.runtime && vm.runtime.renderer;
+        if (!renderer || typeof renderer.resize !== 'function') return;
+        const aspect = this.getAspect();
+        // 限制背衬宽度上限，避免超大窗口把 GPU 内存吃满
+        const width = Math.min(aspect.width * scale, 1920);
+        const height = Math.min(aspect.height * (width / aspect.width), 1440);
+        try {
+            renderer.resize(Math.round(width), Math.round(height));
+        } catch (e) {
+            // 渲染器还没就绪时忽略
         }
     }
     render () {
@@ -890,7 +913,7 @@ export class SceneTree extends React.Component {
         if (dt.items && dt.items.length && typeof dt.items[0].webkitGetAsEntry === 'function') {
             for (const item of Array.from(dt.items)) {
                 if (item.kind !== 'file') continue;
-                let entry = null;
+                let entry;
                 try {
                     entry = item.webkitGetAsEntry();
                 } catch (e) {
